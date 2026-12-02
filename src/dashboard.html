@@ -150,14 +150,16 @@
   .thover small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tacts a, .tacts button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; height: 34px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 600; text-decoration: none; }
   .tacts a { flex: 1; background: #fff; color: var(--ink); }
-  .tacts button { padding: 0 12px; background: rgba(255, 255, 255, .18); color: #fff; backdrop-filter: blur(6px); }
+  .tacts button { flex: none; width: 34px; padding: 0; background: rgba(255, 255, 255, .18); color: #fff; backdrop-filter: blur(6px); }
+  .tacts button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  .tacts button:hover { background: rgba(255, 255, 255, .3); }
   .tacts button[aria-pressed="true"] { background: var(--blue); }
+  .tacts button[aria-pressed="true"] svg { fill: currentColor; }
   @container (max-width: 240px) {
     .thover { gap: 6px; padding: 10px; }
     .thover p { font-size: 13px; -webkit-line-clamp: 2; }
-    .tacts { flex-direction: column; }
     .tacts a, .tacts button { height: 32px; font-size: 13px; }
-    .tacts a { flex: none; }
+    .tacts button { width: 32px; }
   }
   .tdot { margin-left: auto; align-self: center; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px #fff; }
   @media (hover: hover) {
@@ -667,6 +669,7 @@ const GENRES = [
   ["travel", "Travel"], ["food-drink", "Food & Drink"], ["news", "News"], ["sports", "Sports"],
   ["books", "Books"], ["navigation", "Navigation"], ["medical", "Medical"], ["weather", "Weather"]
 ];
+const BOOKMARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>`;
 const COUNTRIES = [
   ["us", "US"], ["gb", "UK"], ["ca", "Canada"], ["au", "Australia"], ["fr", "France"], ["de", "Germany"],
   ["es", "Spain"], ["it", "Italy"], ["nl", "Netherlands"], ["se", "Sweden"], ["ie", "Ireland"], ["pl", "Poland"],
@@ -894,7 +897,7 @@ function cardHtml(row) {
       <span class="thover">
         <small>${esc(meta)}</small>
         <p>${esc(pitch(app) || app.name)}</p>
-        <span class="tacts"><a href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a><button type="button" data-track="${id}" aria-pressed="${!!row.tracked}">${row.tracked ? "Tracked" : "Track"}</button></span>
+        <span class="tacts"><a href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a><button type="button" data-track="${id}" aria-pressed="${!!row.tracked}" aria-label="Track" title="${row.tracked ? "Tracked: click to stop" : "Track this app"}">${BOOKMARK}</button></span>
       </span>
     </div>
   </article>`;
@@ -925,7 +928,9 @@ async function setTracked(app, on) {
   if (row) row.tracked = on;
   $$(`[data-track="${CSS.escape(app.app_id)}"]`).forEach(b => {
     b.setAttribute("aria-pressed", String(on));
-    b.textContent = on ? "Tracked" : "Track";
+    // The tile button is an icon; the sheet's button carries words.
+    if (b.closest(".tacts")) b.title = on ? "Tracked: click to stop" : "Track this app";
+    else b.textContent = on ? "Tracked" : "Track";
   });
   $$(`.card[data-id="${CSS.escape(app.app_id)}"] .tstat`).forEach(st => {
     const dot = $(".tdot", st);
