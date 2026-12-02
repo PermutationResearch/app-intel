@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>app-intel</title>
+<style>
+  :root {
+    --bg: #10140f;
+    --panel: #181e16;
+    --ink: #e7ecdf;
+    --muted: #93a08c;
+    --line: #2c3628;
+    --gold: #e0b15a;
+    --sage: #8fceab;
+    --coral: #e07a5f;
+    --chip: #232b20;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 "Avenir Next", "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    align-items: end;
+    padding: 22px 22px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.03em; }
+  h1 span { color: var(--gold); }
+  .sub { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+  .shell { display: grid; grid-template-columns: 180px 1fr; min-height: calc(100vh - 78px); }
+  nav { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  nav button, .row button, form button {
+    background: var(--chip);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  nav button[aria-current="true"] { border-color: var(--gold); color: var(--gold); }
+  main { padding: 18px 22px 40px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  input, select {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
+  }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .empty, .status { color: var(--muted); }
+  .error { color: var(--coral); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .observed h2 { color: var(--gold); }
+  .modeled { border-style: dashed; }
+  .modeled h2 { color: var(--sage); }
+  .k { color: var(--muted); }
+  a { color: var(--sage); }
+  svg { display: block; }
+  @media (max-width: 800px) {
+    .shell { display: block; }
+    nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .split { grid-template-columns: 1fr; }
+    header { align-items: start; flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>app-<span>intel</span></h1>
+    <p class="sub">Observed store data on the left of an estimate. Modeled bands on the right. No ad spend.</p>
+  </div>
+  <p class="sub" id="health">connecting…</p>
+</header>
+<div class="shell">
+  <nav>
+    <button data-tab="charts" aria-current="true">Charts</button>
+    <button data-tab="search">Search</button>
+    <button data-tab="watch">Watchlist</button>
+    <button data-tab="keywords">Keywords</button>
+    <button data-tab="estimate">Estimate</button>
+    <button data-tab="ads">Ads</button>
+  </nav>
+  <main>
+    <section id="charts">
+      <form id="chart-form">
+        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
+        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
+        <select name="kind"><option>top-free</option><option>top-paid</option><option>top-grossing</option></select>
+        <input name="genre" placeholder="genre, optional" aria-label="genre">
+        <input name="limit" value="25" size="4" aria-label="limit">
+        <button>Load chart</button>
+      </form>
+      <div id="chart-out" class="empty">Load a chart to see the current public ranking.</div>
+    </section>
+    <section id="search" hidden>
+      <form id="search-form">
+        <input name="q" placeholder="search term" required aria-label="search">
+        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
+        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
+        <button>Search</button>
+      </form>
+      <div id="search-out" class="empty">Search returns public store order, not a device-measured rank.</div>
+    </section>
+    <section id="watch" hidden>
+      <form id="snap-form"><button>Refresh snapshots</button></form>
+      <div id="watch-out" class="empty">No tracked apps yet. Search and track one, or use the CLI.</div>
+    </section>
+    <section id="keywords" hidden>
+      <form id="kw-form">
+        <input name="term" placeholder="keyword" required aria-label="keyword">
+        <input name="app_id" placeholder="app id" required aria-label="app id">
+        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
+        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
+        <button>Track keyword</button>
+      </form>
+      <div id="kw-out" class="empty">Keyword ranks are saved locally after each check.</div>
+    </section>
+    <section id="estimate" hidden>
+      <form id="est-form">
+        <input name="app_id" placeholder="app id" required aria-label="app id">
+        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
+        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
+        <button>Estimate</button>
+      </form>
+      <div id="est-out" class="empty">Estimates show low, mid, and high. A single number is not the product.</div>
+    </section>
+    <section id="ads" hidden>
+      <form id="ads-form">
+        <input name="q" placeholder="advertiser or keyword" required aria-label="ad query">
+        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
+        <button>Look up</button>
+      </form>
+      <div id="ads-out" class="empty">Public library links always. A creative count only when META_AD_LIBRARY_TOKEN is set.</div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function dash(v) { return v === null || v === undefined || v === "" ? "—" : esc(v); }
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const text = await res.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(text.slice(0, 180)); }
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function table(headers, rows) {
+  if (!rows.length) return '<p class="empty">Nothing returned.</p>';
+  const head = headers.map((h) => `<th>${esc(h)}</th>`).join("");
+  const body = rows.map((row) => `<tr>${row.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+function showError(el, err) { el.innerHTML = `<p class="error">${esc(err.message || err)}</p>`; }
+document.querySelectorAll("nav button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach((b) => b.removeAttribute("aria-current"));
+    btn.setAttribute("aria-current", "true");
+    document.querySelectorAll("main section").forEach((s) => { s.hidden = s.id !== btn.dataset.tab; });
+    if (btn.dataset.tab === "watch") loadWatch();
+    if (btn.dataset.tab === "keywords") loadKeywords();
+  });
+});
+$("#chart-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const q = new URLSearchParams({ store: f.get("store"), country: f.get("country"), kind: f.get("kind"), limit: f.get("limit") || "25" });
+  if (f.get("genre")) q.set("genre", f.get("genre"));
+  const out = $("#chart-out");
+  out.textContent = "Loading…";
+  try {
+    const rows = await api("/api/charts?" + q);
+    out.innerHTML = table(["Rank", "App", "Name", "Developer"], rows.map((r) => [
+      esc(r.rank), esc(r.app.app_id), esc(r.app.name), dash(r.app.developer)
+    ]));
+  } catch (err) { showError(out, err); }
+});
+$("#search-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const out = $("#search-out");
+  out.textContent = "Searching…";
+  try {
+    const rows = await api(`/api/search?q=${encodeURIComponent(f.get("q"))}&store=${f.get("store")}&country=${f.get("country")}`);
+    if (!rows.length) { out.innerHTML = '<p class="empty">No apps returned.</p>'; return; }
+    out.innerHTML = table(["#", "App", "Name", "Rating", ""], rows.map((app, i) => [
+      String(i + 1),
+      esc(app.app_id),
+      esc(app.name),
+      dash(app.rating == null ? null : Number(app.rating).toFixed(1)),
+      `<button data-track="${esc(app.app_id)}" data-store="${esc(f.get("store"))}" data-country="${esc(f.get("country"))}">Track</button>`
+    ]));
+    out.querySelectorAll("button[data-track]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await api("/api/track", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ store: btn.dataset.store, country: btn.dataset.country, app_id: btn.dataset.track }) });
+          btn.textContent = "Tracked";
+        } catch (err) { btn.textContent = "Failed"; }
+      });
+    });
+  } catch (err) { showError(out, err); }
+});
+async function loadWatch() {
+  const out = $("#watch-out");
+  try {
+    const rows = await api("/api/watchlist");
+    if (!rows.length) { out.innerHTML = '<p class="empty">No tracked apps yet.</p>'; return; }
+    out.innerHTML = table(["App", "Store", "Rank", "Change", "Velocity", "Version"], rows.map((r) => [
+      esc(r.name || r.app_id),
+      `${esc(r.store)} ${esc(r.country)}`,
+      dash(r.chart_rank),
+      r.rank_delta == null ? "—" : esc(r.rank_delta > 0 ? `+${r.rank_delta}` : r.rank_delta),
+      r.rating_velocity_per_day == null ? "—" : esc(Number(r.rating_velocity_per_day).toFixed(1)),
+      r.version_changed ? "changed" : dash(r.version)
+    ]));
+  } catch (err) { showError(out, err); }
+}
+$("#snap-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = $("#watch-out");
+  out.textContent = "Refreshing…";
+  try {
+    const report = await api("/api/snapshot", { method: "POST" });
+    await loadWatch();
+    const note = document.createElement("p");
+    note.className = "status";
+    note.textContent = `Apps ${report.apps_ok} ok, ${report.apps_failed} failed. Keywords ${report.keywords_ok} ok.`;
+    out.prepend(note);
+  } catch (err) { showError(out, err); }
+});
+async function loadKeywords() {
+  const out = $("#kw-out");
+  try {
+    const rows = await api("/api/keywords");
+    if (!rows.length) { out.innerHTML = '<p class="empty">No keywords yet.</p>'; return; }
+    out.innerHTML = table(["Id", "Term", "App", "Rank", "Change", ""], rows.map((r) => [
+      esc(r.id), esc(r.term), esc(r.app_id), dash(r.latest_rank),
+      r.rank_delta == null ? "—" : esc(r.rank_delta > 0 ? `+${r.rank_delta}` : r.rank_delta),
+      `<button data-kw="${esc(r.id)}">History</button>`
+    ]));
+    out.querySelectorAll("button[data-kw]").forEach((btn) => {
+      btn.addEventListener("click", () => showHistory(btn.dataset.kw, out));
+    });
+  } catch (err) { showError(out, err); }
+}
+async function showHistory(id, out) {
+  try {
+    const rows = await api(`/api/keywords/${id}/history`);
+    const ranks = rows.map((r) => r.rank).filter((n) => n != null);
+    let spark = "";
+    if (ranks.length > 1) {
+      const min = Math.min(...ranks), max = Math.max(...ranks), span = (max - min) || 1;
+      const pts = ranks.map((v, i) => {
+        const x = 2 + (i / (ranks.length - 1)) * 116;
+        const y = 2 + ((v - min) / span) * 24;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      spark = `<svg viewBox="0 0 120 28" width="120" height="28" aria-label="rank history, lower is better"><polyline fill="none" stroke="#e0b15a" stroke-width="1.6" points="${pts}"/></svg>`;
+    }
+    const box = document.createElement("div");
+    box.innerHTML = `<p class="status">Keyword ${esc(id)} history. Lower rank is better.</p>${spark}` +
+      table(["When", "Rank", "Results"], rows.map((r) => [esc(r.captured_at), dash(r.rank), esc(r.result_count)]));
+    out.append(box);
+  } catch (err) { showError(out, err); }
+}
+$("#kw-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  try {
+    const row = await api("/api/keywords", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ term: f.get("term"), app_id: f.get("app_id"), store: f.get("store"), country: f.get("country") }) });
+    await api(`/api/keywords/${row.id}/check`, { method: "POST" });
+    loadKeywords();
+  } catch (err) { showError($("#kw-out"), err); }
+});
+$("#est-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const out = $("#est-out");
+  out.textContent = "Estimating…";
+  try {
+    const est = await api(`/api/estimate/${f.get("store")}/${f.get("country")}/${encodeURIComponent(f.get("app_id"))}`);
+    const o = est.observed, m = est.modeled, c = est.confidence;
+    const band = (b, money) => b ? `${money ? b.low.toFixed(2) : b.low} – ${money ? b.mid.toFixed(2) : b.mid} – ${money ? b.high.toFixed(2) : b.high}` : "withheld";
+    out.innerHTML = `<div class="split">
+      <article class="card observed"><h2>Observed</h2>
+        <p><span class="k">chart</span> ${dash(o.chart_kind)} ${o.chart_rank == null ? "" : "#" + esc(o.chart_rank)}</p>
+        <p><span class="k">grossing</span> ${o.grossing_rank == null ? "—" : "#" + esc(o.grossing_rank)}</p>
+        <p><span class="k">rating</span> ${dash(o.rating)} (${dash(o.rating_count)})</p>
+        <p><span class="k">velocity</span> ${o.rating_velocity_per_day == null ? "—" : esc(Number(o.rating_velocity_per_day).toFixed(2)) + "/day"}</p>
+        <p><span class="k">installs</span> ${dash(o.install_bucket)}</p>
+        <p><span class="k">price</span> ${o.price_cents == null ? "—" : esc((o.price_cents / 100).toFixed(2) + " " + (o.currency || ""))}</p>
+        <p><span class="k">iap</span> ${o.has_iap == null ? "unknown" : o.has_iap ? "yes" : "no"}</p>
+      </article>
+      <article class="card modeled"><h2>Modeled</h2>
+        <p><span class="k">downloads / day</span> ${esc(band(m.daily_downloads, false))}</p>
+        <p><span class="k">revenue USD / day</span> ${esc(band(m.daily_revenue_usd, true))}</p>
+        <p><span class="k">basis</span> ${esc(m.revenue_basis)}</p>
+        <p><span class="k">confidence</span> ${esc(c.score)}/${esc(c.max_score)} ${esc(c.label)}</p>
+        <p>${esc(c.explanation)}</p>
+      </article>
+    </div>`;
+  } catch (err) { showError(out, err); }
+});
+$("#ads-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const out = $("#ads-out");
+  out.textContent = "Looking up…";
+  try {
+    const report = await api(`/api/ads?q=${encodeURIComponent(f.get("q"))}&country=${f.get("country")}`);
+    const count = report.active_creative_count == null ? "—" : (report.active_creative_count_is_lower_bound ? "at least " : "") + report.active_creative_count;
+    out.innerHTML = `<div class="card"><p><span class="k">status</span> ${esc(report.meta_api_status)}</p>
+      <p><span class="k">active creatives</span> ${esc(count)}</p>
+      ${report.lookup_urls.map((l) => `<p><a href="${esc(l.url)}">${esc(l.name)}</a></p>`).join("")}
+      ${report.notes.map((n) => `<p class="status">${esc(n)}</p>`).join("")}
+      ${report.error ? `<p class="error">${esc(report.error)}</p>` : ""}
+    </div>`;
+  } catch (err) { showError(out, err); }
+});
+api("/api/health").then((h) => { $("#health").textContent = h.name + " " + h.version; }).catch(() => { $("#health").textContent = "api unreachable"; });
+</script>
+</body>
+</html>
