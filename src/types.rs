@@ -62,6 +62,17 @@ impl ChartKind {
         }
     }
 
+    /// Feed name in the App Store RSS (`itunes.apple.com/{cc}/rss/{feed}`).
+    /// The newer `rss.marketingtools.apple.com` v2 feed has no top-grossing
+    /// chart and no genre charts, so iOS charts use this one.
+    pub fn apple_feed(self) -> &'static str {
+        match self {
+            Self::TopFree => "topfreeapplications",
+            Self::TopPaid => "toppaidapplications",
+            Self::TopGrossing => "topgrossingapplications",
+        }
+    }
+
     pub fn play_collection(self) -> &'static str {
         match self {
             Self::TopFree => "topselling_free",
@@ -80,11 +91,14 @@ impl std::fmt::Display for ChartKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GenreChoice {
     pub apple: &'static str,
+    /// iTunes genre id for the App Store RSS feed. `None` means all apps.
+    pub apple_id: Option<u32>,
     pub google: &'static str,
 }
 
 struct GenreRow {
     apple: &'static str,
+    apple_id: Option<u32>,
     google: &'static str,
     names: &'static [&'static str],
 }
@@ -92,129 +106,156 @@ struct GenreRow {
 const GENRES: &[GenreRow] = &[
     GenreRow {
         apple: "apps",
+        apple_id: None,
         google: "APPLICATION",
         names: &["all", "apps", "application", "APPLICATION"],
     },
     GenreRow {
         apple: "games",
+        apple_id: Some(6014),
         google: "GAME",
         names: &["games", "game", "GAME"],
     },
     GenreRow {
         apple: "finance",
+        apple_id: Some(6015),
         google: "FINANCE",
         names: &["finance", "FINANCE"],
     },
     GenreRow {
         apple: "business",
+        apple_id: Some(6000),
         google: "BUSINESS",
         names: &["business", "BUSINESS"],
     },
     GenreRow {
         apple: "education",
+        apple_id: Some(6017),
         google: "EDUCATION",
         names: &["education", "EDUCATION"],
     },
     GenreRow {
         apple: "entertainment",
+        apple_id: Some(6016),
         google: "ENTERTAINMENT",
         names: &["entertainment", "ENTERTAINMENT"],
     },
     GenreRow {
         apple: "health-fitness",
+        apple_id: Some(6013),
         google: "HEALTH_AND_FITNESS",
         names: &["health-fitness", "health", "fitness", "HEALTH_AND_FITNESS"],
     },
     GenreRow {
         apple: "lifestyle",
+        apple_id: Some(6012),
         google: "LIFESTYLE",
         names: &["lifestyle", "LIFESTYLE"],
     },
     GenreRow {
         apple: "medical",
+        apple_id: Some(6020),
         google: "MEDICAL",
         names: &["medical", "MEDICAL"],
     },
     GenreRow {
         apple: "music",
+        apple_id: Some(6011),
         google: "MUSIC_AND_AUDIO",
         names: &["music", "MUSIC_AND_AUDIO"],
     },
     GenreRow {
         apple: "news",
+        apple_id: Some(6009),
         google: "NEWS_AND_MAGAZINES",
         names: &["news", "NEWS_AND_MAGAZINES"],
     },
     GenreRow {
         apple: "photo-video",
+        apple_id: Some(6008),
         google: "PHOTOGRAPHY",
         names: &["photo-video", "photo", "photography", "PHOTOGRAPHY"],
     },
     GenreRow {
         apple: "productivity",
+        apple_id: Some(6007),
         google: "PRODUCTIVITY",
         names: &["productivity", "PRODUCTIVITY"],
     },
     GenreRow {
         apple: "shopping",
+        apple_id: Some(6024),
         google: "SHOPPING",
         names: &["shopping", "SHOPPING"],
     },
     GenreRow {
         apple: "social-networking",
+        apple_id: Some(6005),
         google: "SOCIAL",
         names: &["social-networking", "social", "SOCIAL"],
     },
     GenreRow {
         apple: "sports",
+        apple_id: Some(6004),
         google: "SPORTS",
         names: &["sports", "SPORTS"],
     },
     GenreRow {
         apple: "travel",
+        apple_id: Some(6003),
         google: "TRAVEL_AND_LOCAL",
         names: &["travel", "TRAVEL_AND_LOCAL"],
     },
     GenreRow {
         apple: "utilities",
+        apple_id: Some(6002),
         google: "TOOLS",
         names: &["utilities", "tools", "TOOLS"],
     },
     GenreRow {
         apple: "weather",
+        apple_id: Some(6001),
         google: "WEATHER",
         names: &["weather", "WEATHER"],
     },
     GenreRow {
         apple: "food-drink",
+        apple_id: Some(6023),
         google: "FOOD_AND_DRINK",
         names: &["food-drink", "food", "FOOD_AND_DRINK"],
     },
     GenreRow {
         apple: "navigation",
+        apple_id: Some(6010),
         google: "MAPS_AND_NAVIGATION",
         names: &["navigation", "maps", "MAPS_AND_NAVIGATION"],
     },
     GenreRow {
         apple: "books",
+        apple_id: Some(6018),
         google: "BOOKS_AND_REFERENCE",
         names: &["books", "BOOKS_AND_REFERENCE"],
     },
 ];
 
-pub fn known_genres() -> String {
+/// Genre keys, without the all-apps entry.
+pub fn genre_keys() -> Vec<&'static str> {
     GENRES
         .iter()
         .filter(|g| g.apple != "apps")
         .map(|g| g.apple)
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect()
+}
+
+pub fn known_genres() -> String {
+    genre_keys().join(", ")
 }
 
 pub fn resolve_genre(input: Option<&str>) -> Result<GenreChoice> {
     let Some(raw) = input.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(GenreChoice {
             apple: "apps",
+            apple_id: None,
             google: "APPLICATION",
         });
     };
@@ -222,6 +263,7 @@ pub fn resolve_genre(input: Option<&str>) -> Result<GenreChoice> {
         if row.names.iter().any(|n| n.eq_ignore_ascii_case(raw)) {
             return Ok(GenreChoice {
                 apple: row.apple,
+                apple_id: row.apple_id,
                 google: row.google,
             });
         }
@@ -324,6 +366,9 @@ pub struct AppRecord {
     pub store_url: Option<String>,
     pub summary: Option<String>,
     pub updated_on: Option<String>,
+    /// Store screenshots in store order. Live only; not kept in the cache.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<String>,
 }
 
 impl AppRecord {
@@ -355,6 +400,7 @@ impl AppRecord {
             store_url: None,
             summary: None,
             updated_on: None,
+            screenshots: Vec::new(),
         }
     }
 }
@@ -401,6 +447,7 @@ pub struct WatchItem {
     pub name: Option<String>,
     pub developer: Option<String>,
     pub icon_url: Option<String>,
+    pub genre: Option<String>,
     pub chart_kind: Option<ChartKind>,
     pub chart_rank: Option<i64>,
     pub rank_delta: Option<i64>,

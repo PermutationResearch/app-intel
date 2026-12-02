@@ -318,7 +318,15 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         }
         Command::Snapshot => {
             let report = intel.snapshot().await?;
-            emit(json, &report, &present::snapshot(&report))
+            emit(json, &report, &present::snapshot(&report))?;
+            if report.errors.is_empty() {
+                Ok(())
+            } else {
+                Err(Error::Invalid(format!(
+                    "snapshot finished with {} errors; whatever fetched was saved",
+                    report.errors.len()
+                )))
+            }
         }
         Command::Ads { query, country } => {
             let report = intel.ads(&query, &country).await?;

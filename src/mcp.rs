@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use crate::error::{Error, Result};
 use crate::intel::Intel;
 use crate::types::{ChartKind, Store};
+use crate::whop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Framing {
@@ -45,7 +46,7 @@ pub async fn handle_body(intel: &Intel, body: &str) -> Result<Option<Value>> {
                 "protocolVersion": protocol,
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "app-intel", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Observed store fields and modeled download or revenue bands are separate. app-intel never reports ad spend."
+                "instructions": "Observed store fields and modeled download or revenue bands are separate. app-intel never reports ad spend. For niche ideas: find_niches ranks store genres by rank-based signals; whop_trends lists what is growing on Whop; whop_trend_apps and trend_apps show which apps already serve a trend and whether they earn. Modeled dollars are order-of-magnitude bands from chart ranks, not measurements."
             })
         }
         "ping" => json!({}),
@@ -65,7 +66,7 @@ pub async fn handle_body(intel: &Intel, body: &str) -> Result<Option<Value>> {
                 Ok(payload) => json!({
                     "jsonrpc": "2.0",
                     "id": id,
-                    "result": tool_content(false, &serde_json::to_string_pretty(&payload).unwrap_or_else(|_| payload.to_string()))
+                    "result": tool_content(false, &payload.to_string())
                 }),
                 Err(err) => json!({
                     "jsonrpc": "2.0",
@@ -219,6 +220,18 @@ fn tool_defs() -> Value {
         ]),
         tool("get_ad_proxies", "Meta Ad Library counts when a token is set, plus public lookup URLs. No spend.", &[
             ("query", "string", true), ("country", "string", false)
+        ]),
+        tool("find_niches", "Rank store genres for niche ideas from public chart ranks. Per genre: apps earning far above their download rank (small_audience_earners), low-rated top earners (weak_incumbents), revenue concentration (top3_share), and modeled revenue of genre apps on the overall top grossing chart. sort: small_audience (default), revenue, weak_incumbents, fragmented. examples: apps shown per genre (default 2). standouts: top small-audience earners across genres (default 10). genres: optional list, e.g. [\"health-fitness\",\"finance\"]. The first call per store and country reads every genre's charts (iOS takes about a minute) and is reused for 30 minutes.", &[
+            ("store", "string", true), ("country", "string", false), ("sort", "string", false), ("genres", "array", false), ("examples", "integer", false), ("standouts", "integer", false)
+        ]),
+        tool("trend_apps", "For each term (up to 10), search the store and show which results rank on a top grossing chart, their earn ratio and modeled revenue. Use it to check whether a trend already has apps that earn.", &[
+            ("store", "string", true), ("terms", "array", true), ("country", "string", false), ("limit", "integer", false)
+        ]),
+        tool("whop_trends", "Whop public platform trends: revenue, businesses, new businesses and growth summed over every Whop business, by industry_type (default), product_category or business_type. window: 7d, 30d (default) or 90d, compared with the window before it. sort: growth (default), revenue, new_businesses, revenue_per_business, whop_index. min_revenue_usd (default 50000) drops small, noisy rows. query filters by name. business_type keeps one Whop business model: software, education, services, platform, ecommerce, events or brick_and_mortar; software and education give the most app-shaped trends. No API key is used.", &[
+            ("breakdown", "string", false), ("business_type", "string", false), ("window", "string", false), ("sort", "string", false), ("min_revenue_usd", "number", false), ("query", "string", false), ("limit", "integer", false)
+        ]),
+        tool("whop_trend_apps", "Link Whop trends to apps: take the top Whop trends (same filters as whop_trends, top up to 10, default 5) and run trend_apps on each trend's name. Shows which kinds of trend already have earning apps and which have none. Pass business_type software or education to skip physical-goods trends.", &[
+            ("store", "string", true), ("country", "string", false), ("breakdown", "string", false), ("business_type", "string", false), ("window", "string", false), ("sort", "string", false), ("min_revenue_usd", "number", false), ("query", "string", false), ("top", "integer", false), ("limit", "integer", false)
         ])
     ])
 }
@@ -227,7 +240,12 @@ fn tool(name: &str, description: &str, fields: &[(&str, &str, bool)]) -> Value {
     let mut properties = serde_json::Map::new();
     let mut required = Vec::new();
     for (key, kind, req) in fields {
-        properties.insert((*key).to_string(), json!({ "type": kind }));
+        let schema = if *kind == "array" {
+            json!({ "type": "array", "items": { "type": "string" } })
+        } else {
+            json!({ "type": kind })
+        };
+        properties.insert((*key).to_string(), schema);
         if *req {
             required.push(Value::String((*key).to_string()));
         }
@@ -316,6 +334,86 @@ async fn call_tool(intel: &Intel, name: &str, args: &Value) -> Result<Value> {
         "get_ad_proxies" => Ok(json!(
             intel.ads(need(args, "query")?, country_arg(args)).await?
         )),
+        "find_niches" => Ok(json!(
+            intel
+                .niches(
+                    store_arg(args)?,
+                    country_arg(args),
+                    arg_str(args, "sort").unwrap_or("small_audience"),
+                    &arg_list(args, "genres")?,
+                    arg_u32(args, "examples", 2)?.min(10) as usize,
+                    arg_u32(args, "standouts", 10)?.min(50) as usize,
+                )
+                .await?
+        )),
+        "trend_apps" => Ok(json!(
+            intel
+                .trend_apps(
+                    store_arg(args)?,
+                    country_arg(args),
+                    &arg_list(args, "terms")?,
+                    arg_u32(args, "limit", 8)?.min(25) as usize,
+                )
+                .await?
+        )),
+        "whop_trends" => {
+            let (breakdown, filter) = whop_args(args)?;
+            Ok(json!(
+                intel
+                    .whop_trends(
+                        breakdown,
+                        arg_str(args, "window"),
+                        arg_str(args, "business_type"),
+                        &filter
+                    )
+                    .await?
+            ))
+        }
+        "whop_trend_apps" => {
+            let store = store_arg(args)?;
+            let (breakdown, mut filter) = whop_args(args)?;
+            filter.limit = arg_u32(args, "top", 5)?.clamp(1, 10) as usize;
+            let trends = intel
+                .whop_trends(
+                    breakdown,
+                    arg_str(args, "window"),
+                    arg_str(args, "business_type"),
+                    &filter,
+                )
+                .await?;
+            let names: Vec<String> = trends.trends.iter().map(|t| t.name.clone()).collect();
+            let matches = if names.is_empty() {
+                Vec::new()
+            } else {
+                intel
+                    .trend_apps(
+                        store,
+                        country_arg(args),
+                        &names,
+                        arg_u32(args, "limit", 5)?.min(25) as usize,
+                    )
+                    .await?
+            };
+            let linked: Vec<Value> = trends
+                .trends
+                .iter()
+                .zip(matches)
+                .map(|(trend, apps)| json!({ "trend": trend, "apps": apps }))
+                .collect();
+            Ok(json!({
+                "whop": {
+                    "breakdown": trends.breakdown,
+                    "business_type": trends.business_type,
+                    "window": trends.window,
+                    "window_from": trends.window_from,
+                    "window_to": trends.window_to,
+                    "sort": trends.sort,
+                    "notes": trends.notes,
+                },
+                "method": crate::niche::METHOD,
+                "linked": linked,
+            }))
+        }
         _ => Err(Error::Invalid(format!("unknown tool {name}"))),
     }
 }
@@ -339,6 +437,47 @@ fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key)
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
+}
+
+/// A list argument: a JSON array of strings, or one comma-separated string.
+fn arg_list(args: &Value, key: &str) -> Result<Vec<String>> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(s)) => Ok(s
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| Error::Invalid(format!("{key} must be a list of strings")))
+            })
+            .collect(),
+        Some(_) => Err(Error::Invalid(format!("{key} must be a list of strings"))),
+    }
+}
+
+fn whop_args(args: &Value) -> Result<(whop::Breakdown, whop::Filter<'_>)> {
+    let min_revenue_usd = match args.get("min_revenue_usd") {
+        None | Some(Value::Null) => 50_000.0,
+        Some(value) => value
+            .as_f64()
+            .filter(|n| *n >= 0.0)
+            .ok_or_else(|| Error::Invalid("min_revenue_usd must be a number".into()))?,
+    };
+    Ok((
+        whop::Breakdown::parse(arg_str(args, "breakdown").unwrap_or(""))?,
+        whop::Filter {
+            sort: arg_str(args, "sort").unwrap_or("growth"),
+            min_revenue_usd,
+            query: arg_str(args, "query"),
+            limit: arg_u32(args, "limit", 25)?.clamp(1, 200) as usize,
+        },
+    ))
 }
 
 fn arg_u32(args: &Value, key: &str, default: u32) -> Result<u32> {
@@ -420,6 +559,10 @@ mod tests {
             "track_app",
             "check_keyword_ranks",
             "get_ad_proxies",
+            "find_niches",
+            "trend_apps",
+            "whop_trends",
+            "whop_trend_apps",
         ] {
             assert!(names.contains(&name), "missing {name}");
         }

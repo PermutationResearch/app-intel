@@ -12,6 +12,7 @@ use crate::error::{status_code, Error, Result};
 use crate::intel::Intel;
 use crate::types::{ChartKind, Store};
 use crate::util::{path_decode, query_pairs};
+use crate::whop;
 
 const DASHBOARD: &str = include_str!("dashboard.html");
 
@@ -102,6 +103,16 @@ async fn dispatch(intel: &Intel, req: &Request) -> Result<Response> {
                 .await?;
             Ok(json_ok(rows))
         }
+        ("GET", ["api", "explore"]) => Ok(json_ok(
+            intel
+                .explore(
+                    q_store(req)?,
+                    q_country(req),
+                    req.query.get("genre").map(String::as_str),
+                    q_limit(req, 100)?,
+                )
+                .await?,
+        )),
         ("GET", ["api", "search"]) => {
             let q = req.query.get("q").map(String::as_str).unwrap_or("");
             let rows = intel
@@ -120,6 +131,50 @@ async fn dispatch(intel: &Intel, req: &Request) -> Result<Response> {
         ("GET", ["api", "estimate", store, country, id]) => Ok(json_ok(
             intel.estimate(Store::parse(store)?, country, id).await?,
         )),
+        ("GET", ["api", "whop", "trends"]) => {
+            let q = |key: &str| {
+                req.query
+                    .get(key)
+                    .map(String::as_str)
+                    .filter(|s| !s.is_empty())
+            };
+            let min_revenue_usd = match q("min_revenue") {
+                None => 0.0,
+                Some(raw) => raw
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| *n >= 0.0)
+                    .ok_or_else(|| Error::Invalid("min_revenue must be a number".into()))?,
+            };
+            let filter = whop::Filter {
+                sort: q("sort").unwrap_or("revenue"),
+                min_revenue_usd,
+                query: q("q"),
+                limit: q_limit(req, 100)?.clamp(1, 2000) as usize,
+            };
+            Ok(json_ok(
+                intel
+                    .whop_trends(
+                        whop::Breakdown::parse(q("breakdown").unwrap_or(""))?,
+                        q("window"),
+                        q("business_type"),
+                        &filter,
+                    )
+                    .await?,
+            ))
+        }
+        ("GET", ["api", "trend-apps"]) => {
+            let term = q_req(req, "term")?.to_string();
+            let mut found = intel
+                .trend_apps(
+                    q_store(req)?,
+                    q_country(req),
+                    &[term],
+                    q_limit(req, 12)?.min(25) as usize,
+                )
+                .await?;
+            Ok(json_ok(found.pop()))
+        }
         ("GET", ["api", "watchlist"]) => Ok(json_ok(intel.watchlist()?)),
         ("GET", ["api", "movers"]) => Ok(json_ok(intel.movers()?)),
         ("GET", ["api", "ranks"]) => Ok(json_ok(intel.ranks()?)),
@@ -379,7 +434,11 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert!(page.contains("app-intel"), "{page}");
-        assert!(page.contains("Observed"));
+        assert!(
+            page.contains("/api/explore"),
+            "the page reads the explore endpoint"
+        );
+        assert!(page.contains("observed") && page.contains("modeled"));
         let health = exchange(
             addr,
             "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",

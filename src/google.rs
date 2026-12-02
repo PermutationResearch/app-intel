@@ -228,6 +228,20 @@ pub fn parse_reviews_html(html: &str, limit: usize) -> Vec<Review> {
     out
 }
 
+/// Play's answer for a chart that has no apps, e.g. US top paid in Finance:
+/// `[[null,null,null,[],false,[token]]]`. No cluster at `[0][1]` and an empty
+/// list at `[0][3]`. Any other shape without an app list is still an error.
+fn is_empty_play_chart(inner: &Value) -> bool {
+    let Some(head) = inner.get(0) else {
+        return false;
+    };
+    head.get(1).is_some_and(Value::is_null)
+        && head
+            .get(3)
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+}
+
 pub fn parse_play_batch(body: &str, country: &str) -> Result<Vec<ChartEntry>> {
     let line = body
         .lines()
@@ -243,6 +257,9 @@ pub fn parse_play_batch(body: &str, country: &str) -> Result<Vec<ChartEntry>> {
         .ok_or_else(|| Error::Parse("play chart envelope is missing its payload".into()))?;
     let inner: Value = serde_json::from_str(inner_s)
         .map_err(|err| Error::Parse(format!("play chart payload: {err}")))?;
+    if is_empty_play_chart(&inner) {
+        return Ok(Vec::new());
+    }
     let apps = at(&inner, &[0, 1, 0, 28, 0])
         .and_then(Value::as_array)
         .ok_or_else(|| Error::Parse("play chart response did not contain an app list".into()))?;
@@ -272,6 +289,17 @@ pub fn parse_play_batch(body: &str, country: &str) -> Result<Vec<ChartEntry>> {
         record.currency = at(app, &[0, 8, 1, 0, 1])
             .and_then(Value::as_str)
             .map(str::to_string);
+        record.screenshots = at(app, &[0, 2])
+            .and_then(Value::as_array)
+            .map(|shots| {
+                shots
+                    .iter()
+                    .filter_map(|shot| at(shot, &[3, 2]).and_then(Value::as_str))
+                    .take(10)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
         record.bundle_id = Some(id.to_string());
         record.store_url = Some(format!(
             "https://play.google.com/store/apps/details?id={id}&hl=en&gl={country}"
@@ -615,6 +643,26 @@ mod tests {
         assert_eq!(rows[0].app.country, "ca");
         assert_eq!(rows[1].rank, 3);
         assert_eq!(rows[1].app.price_cents, Some(699));
+    }
+
+    #[test]
+    fn chart_with_no_apps_is_empty_not_an_error() {
+        // Captured from play.google.com: US top paid, Finance, 2026-12-02.
+        let body = ")]}'\n\n156\n[[\"wrb.fr\",\"vyAe2\",\"[[null,null,null,[],false,[\\\"qgIMCgoKBlNUUkVBTRoA\\\"]]]\",null,null,null,\"generic\"],[\"di\",74],[\"af.httprm\",73,\"-540096502929447573\",22]]\n25\n[[\"e\",4,null,null,192]]\n";
+        let rows = parse_play_batch(body, "us").expect("an empty chart parses");
+        assert!(rows.is_empty(), "expected no rows, got {}", rows.len());
+    }
+
+    #[test]
+    fn unknown_chart_shape_is_still_an_error() {
+        let encoded = serde_json::to_string(&json!([[null, ["changed"], null, []]])).unwrap();
+        let outer = json!([["wrb.fr", "vyAe2", encoded]]);
+        let body = format!(")]}}'\n\n10\n{}\n", serde_json::to_string(&outer).unwrap());
+        let err = parse_play_batch(&body, "us").unwrap_err();
+        assert!(
+            err.to_string().contains("did not contain an app list"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

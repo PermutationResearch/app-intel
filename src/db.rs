@@ -544,6 +544,7 @@ fn read_app(row: &Row<'_>) -> rusqlite::Result<AppRecord> {
         store_url: row.get(18)?,
         summary: row.get(19)?,
         updated_on: row.get(20)?,
+        screenshots: Vec::new(),
     })
 }
 
@@ -581,6 +582,7 @@ fn read_watch(row: &Row<'_>) -> rusqlite::Result<WatchItem> {
         name: row.get(4)?,
         developer: row.get(5)?,
         icon_url: row.get(6)?,
+        genre: row.get(23)?,
         chart_kind: chart_kind.as_deref().and_then(|k| ChartKind::parse(k).ok()),
         chart_rank,
         rank_delta: match (prev_rank, chart_rank) {
@@ -716,7 +718,8 @@ SELECT t.store, t.app_id, t.country, t.label,
        c.name, c.developer, c.icon_url,
        l.chart_kind, l.chart_rank, l.charts_json, l.rating, l.rating_count,
        l.price_cents, l.currency, l.version, l.install_bucket, l.has_iap, l.captured_at,
-       p.chart_rank, p.rating_count, p.price_cents, p.version, p.captured_at
+       p.chart_rank, p.rating_count, p.price_cents, p.version, p.captured_at,
+       c.genre
 FROM tracked t
 LEFT JOIN app_cache c
   ON c.store = t.store AND c.app_id = t.app_id AND c.country = t.country

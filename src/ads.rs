@@ -5,7 +5,7 @@ use crate::db::{Db, NewAd};
 use crate::error::{Error, Result};
 use crate::http::HttpClient;
 use crate::types::country_code;
-use crate::util::{now_rfc3339, percent_encode, scrub_secrets};
+use crate::util::{now_rfc3339, percent_encode, scrub_secrets, truncate_chars};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AdLink {
@@ -17,6 +17,24 @@ pub struct AdLink {
 pub struct AdSample {
     pub id: String,
     pub page_name: Option<String>,
+    pub body: Option<String>,
+    pub title: Option<String>,
+    pub started: Option<String>,
+    pub platforms: Vec<String>,
+    /// Public Ad Library page for this ad. Never the API snapshot URL,
+    /// which can carry the caller's access token.
+    pub url: String,
+}
+
+/// Meta's API returns commercial ads only when they reached the EU or UK.
+/// Anywhere else it returns political and issue ads alone.
+const EU_UK: &[&str] = &[
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV",
+    "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB",
+];
+
+pub fn commercial_ads_visible(country: &str) -> bool {
+    EU_UK.iter().any(|c| c.eq_ignore_ascii_case(country))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -85,6 +103,12 @@ pub async fn proxies(
             );
             ("token_missing".into(), None, false, Vec::new(), None)
         }
+        Some(_) if !commercial_ads_visible(&country) => {
+            notes.push(format!(
+                "Meta's API returns commercial ads only when they reached the EU or UK. For {country} it would return political ads alone, so no count was taken. Pick an EU country or the UK, or open the public library link."
+            ));
+            ("outside_eu_uk".into(), None, false, Vec::new(), None)
+        }
         Some(token) => match fetch_meta(http, query, &country, token).await {
             Ok(page) => (
                 "ok".into(),
@@ -151,7 +175,7 @@ async fn fetch_meta(
     token: &str,
 ) -> Result<MetaPage> {
     let mut next = Some(format!(
-        "https://graph.facebook.com/v21.0/ads_archive?search_terms={}&ad_reached_countries=%5B%22{country}%22%5D&ad_active_status=ACTIVE&fields=id,page_name,ad_delivery_start_time,publisher_platforms&limit=50&access_token={}",
+        "https://graph.facebook.com/v21.0/ads_archive?search_terms={}&ad_reached_countries=%5B%22{country}%22%5D&ad_active_status=ACTIVE&ad_type=ALL&fields=id,page_name,ad_delivery_start_time,publisher_platforms,ad_creative_bodies,ad_creative_link_titles&limit=50&access_token={}",
         percent_encode(query),
         percent_encode(token)
     ));
@@ -185,14 +209,8 @@ async fn fetch_meta(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            if sample.len() < 8 && sample.iter().all(|item| item.id != id) {
-                sample.push(AdSample {
-                    id,
-                    page_name: row
-                        .get("page_name")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                });
+            if sample.len() < 12 && !id.is_empty() && sample.iter().all(|item| item.id != id) {
+                sample.push(sample_from_row(row, id));
             }
             if count >= 200 {
                 lower_bound = true;
@@ -217,6 +235,44 @@ async fn fetch_meta(
         lower_bound,
         sample,
     })
+}
+
+fn sample_from_row(row: &Value, id: String) -> AdSample {
+    let first = |key: &str| {
+        row.get(key)
+            .and_then(Value::as_array)
+            .and_then(|items| items.iter().find_map(Value::as_str))
+            .map(|text| truncate_chars(text.trim(), 280))
+            .filter(|text| !text.is_empty())
+    };
+    AdSample {
+        url: format!(
+            "https://www.facebook.com/ads/library/?id={}",
+            percent_encode(&id)
+        ),
+        page_name: row
+            .get("page_name")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        body: first("ad_creative_bodies"),
+        title: first("ad_creative_link_titles"),
+        started: row
+            .get("ad_delivery_start_time")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        platforms: row
+            .get("publisher_platforms")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        id,
+    }
 }
 
 #[cfg(test)]
@@ -279,7 +335,7 @@ mod tests {
     #[tokio::test]
     async fn token_counts_pages_and_does_not_store_the_token() {
         let db = tmp_db();
-        let body = r#"{"data":[{"id":"1","page_name":"Acme"},{"id":"2","page_name":"Acme"}],"paging":{"next":"https://graph.facebook.com/v21.0/ads_archive?after=1"}}"#;
+        let body = r#"{"data":[{"id":"1","page_name":"Acme","ad_creative_bodies":["Try Acme free"],"ad_creative_link_titles":["Acme"],"publisher_platforms":["facebook","instagram"]},{"id":"2","page_name":"Acme"}],"paging":{"next":"https://graph.facebook.com/v21.0/ads_archive?after=1"}}"#;
         let http = HttpClient::mock(
             vec![MockRoute {
                 method: None,
@@ -288,10 +344,19 @@ mod tests {
             }],
             2,
         );
-        let report = proxies(&http, &db, "acme", "us", Some("SECRETTOKEN"))
+        let report = proxies(&http, &db, "acme", "fr", Some("SECRETTOKEN"))
             .await
             .unwrap();
         assert_eq!(report.meta_api_status, "ok");
+        assert_eq!(report.sample[0].body.as_deref(), Some("Try Acme free"));
+        assert_eq!(report.sample[0].platforms, vec!["facebook", "instagram"]);
+        assert_eq!(
+            report.sample[0].url,
+            "https://www.facebook.com/ads/library/?id=1"
+        );
+        assert!(!serde_json::to_string(&report)
+            .unwrap()
+            .contains("SECRETTOKEN"));
         assert_eq!(report.active_creative_count, Some(6));
         assert!(report.active_creative_count_is_lower_bound);
         assert_eq!(report.sample.len(), 2);
@@ -299,5 +364,18 @@ mod tests {
         let stored = db.latest_ad_detail("acme").unwrap().unwrap();
         assert!(!stored.contains("SECRETTOKEN"));
         assert_no_spend_keys(&serde_json::to_value(&report).unwrap());
+    }
+
+    #[tokio::test]
+    async fn token_outside_eu_uk_skips_the_api_instead_of_counting_political_ads() {
+        let db = tmp_db();
+        let http = HttpClient::mock(vec![], 1);
+        let report = proxies(&http, &db, "acme", "us", Some("SECRETTOKEN"))
+            .await
+            .unwrap();
+        assert_eq!(report.meta_api_status, "outside_eu_uk");
+        assert!(report.active_creative_count.is_none());
+        assert!(report.notes.iter().any(|n| n.contains("EU or UK")));
+        assert_eq!(http.hits("graph.facebook.com"), 0);
     }
 }

@@ -16,9 +16,11 @@ pub mod google;
 pub mod http;
 pub mod intel;
 pub mod mcp;
+pub mod niche;
 pub mod present;
 pub mod types;
 pub mod util;
+pub mod whop;
 
 pub use error::Error;
 pub use intel::Intel;

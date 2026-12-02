@@ -10,8 +10,15 @@ const US_TOP_FREE_B: f64 = -0.85;
 const PAID_CHART_FACTOR: f64 = 0.07;
 const CHART_LOW: f64 = 0.45;
 const CHART_HIGH: f64 = 2.2;
-/// Developer-net USD/day for a US top-grossing rank: `80_000 * rank^-0.95`.
-const GROSS_A: f64 = 80_000.0;
+/// Developer-net USD/day for a US top-grossing rank: `1_500_000 * rank^-0.95`.
+///
+/// Anchor from one public data point, not a fit. Appfigures put ChatGPT, #1 on
+/// the US iOS grossing chart, at about $224M net in January 2026 worldwide
+/// across both stores (This Week in Apps, 2026-02-13), with the US at 38% of its
+/// lifetime revenue (TechCrunch, 2025-08-15): about $2.75M/day for the US across
+/// both stores. iOS is part of that, so rank 1 on US iOS sits below it; 1.5M
+/// assumes iOS is a little over half. The exponent is not calibrated.
+const GROSS_A: f64 = 1_500_000.0;
 const GROSS_B: f64 = -0.95;
 const STORE_NET: f64 = 0.70;
 const IAP_LOW: f64 = 0.02;
@@ -382,7 +389,7 @@ fn revenue_band(
     if let Some(rank) = grossing_rank {
         *ctx.used_grossing = true;
         ctx.assumptions.push(format!(
-            "grossing-rank developer-net mid = 80000 * rank^-0.95 * country factor {factor:.2}; low is 0.30x and high is 3.00x because the curve is only an order of magnitude"
+            "grossing-rank developer-net mid = {GROSS_A:.0} * rank^-0.95 * country factor {factor:.2}; low is 0.30x and high is 3.00x because the curve is only an order of magnitude. The anchor is one public data point (ChatGPT, Appfigures, Jan 2026), not a fit"
         ));
         ctx.notes.push(
             "a grossing rank is not also multiplied by the IAP-per-download assumption; that would double count".into(),
@@ -628,8 +635,8 @@ mod tests {
         input.grossing_rank = Some(1);
         let est = estimate(&input);
         assert_eq!(est.modeled.revenue_basis, "grossing_rank_curve");
-        assert_eq!(est.modeled.daily_revenue_usd.unwrap().mid, 80_000.0);
-        assert_eq!(est.modeled.daily_revenue_usd.unwrap().low, 24_000.0);
+        assert_eq!(est.modeled.daily_revenue_usd.unwrap().mid, 1_500_000.0);
+        assert_eq!(est.modeled.daily_revenue_usd.unwrap().low, 450_000.0);
         assert!(est.modeled.assumptions.iter().all(|a| !a.contains("$0.12")));
         assert!(est.modeled.daily_downloads.is_some());
     }
@@ -641,7 +648,7 @@ mod tests {
         input.chart_rank = Some(1);
         let est = estimate(&input);
         assert!(est.modeled.daily_downloads.is_none());
-        assert_eq!(est.modeled.daily_revenue_usd.unwrap().high, 240_000.0);
+        assert_eq!(est.modeled.daily_revenue_usd.unwrap().high, 4_500_000.0);
         assert!(!est.confidence.inputs_used.iter().any(|s| s == "chart_rank"));
         assert!(est
             .confidence

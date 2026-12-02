@@ -1,20 +1,35 @@
 use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::ads::{self, AdReport};
 use crate::apple;
 use crate::db::{Db, NewSnapshot};
 use crate::error::{Error, Result};
-use crate::estimate::{self, Estimate, EstimateInput};
+use crate::estimate::{self, CountBand, Estimate, EstimateInput, MoneyBand};
 use crate::google;
 use crate::http::HttpClient;
+use crate::niche::{self, ChartIndex, NicheReport, TermMatch};
 use crate::types::{
-    country_code, resolve_genre, validate_app_id, validate_label, validate_term, AppRecord,
-    ChartEntry, ChartKind, Keyword, KeywordCheck, KeywordRank, RankedApp, RanksReport, ReviewPage,
-    SnapshotReport, Store, WatchItem,
+    country_code, genre_keys, resolve_genre, validate_app_id, validate_label, validate_term,
+    AppRecord, ChartEntry, ChartKind, Keyword, KeywordCheck, KeywordRank, RankedApp, RanksReport,
+    ReviewPage, SnapshotReport, Store, WatchItem,
 };
 use crate::util::{days_between, now_rfc3339};
+use crate::whop::{self, TrendReport};
+
+/// How long a built chart index is reused before the charts are read again.
+const INDEX_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+const INDEX_DEPTH: u32 = 100;
+
+type IndexCache = Arc<Mutex<HashMap<(Store, String), (Instant, Arc<ChartIndex>)>>>;
+/// Whop recomputes the report about once a day; ten minutes keeps the page
+/// and agents from asking for the same 2000 rows again and again.
+const WHOP_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+type WhopCache = Arc<Mutex<HashMap<String, (Instant, Arc<whop::Page>)>>>;
 
 pub const IOS_RANK_SOURCE: &str = "itunes_search_api_proxy";
 pub const IOS_RANK_CAVEAT: &str = "iOS rank is the position in the iTunes Search API, a public proxy for App Store search, not a rank measured on a device.";
@@ -25,6 +40,8 @@ pub const ANDROID_RANK_CAVEAT: &str = "Android rank is the order of apps in the 
 pub struct Intel {
     pub db: Db,
     pub http: HttpClient,
+    index: IndexCache,
+    whop: WhopCache,
 }
 
 impl Intel {
@@ -32,6 +49,195 @@ impl Intel {
         Ok(Self {
             db: Db::open(path)?,
             http,
+            index: Arc::default(),
+            whop: Arc::default(),
+        })
+    }
+
+    /// The overall charts plus every genre's charts for one store and
+    /// country, read to depth 100 and kept for 30 minutes. A genre that fails
+    /// is listed in `errors`; the rest still count.
+    pub async fn chart_index(&self, store: Store, country: &str) -> Result<Arc<ChartIndex>> {
+        let country = country_code(country)?;
+        let key = (store, country.clone());
+        if let Some((at, index)) = self
+            .index
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
+            if at.elapsed() < INDEX_TTL {
+                return Ok(index.clone());
+            }
+        }
+        // Every genre needs the overall charts for its modeled bands; read
+        // them once here instead of once per genre.
+        let mut shared = Charts::new();
+        for kind in CHART_KINDS {
+            if let Ok(rows) = self.charts(store, &country, kind, None, INDEX_DEPTH).await {
+                shared.insert(kind, rows);
+            }
+        }
+        let shared = Arc::new(shared);
+        let mut jobs = Vec::new();
+        for genre in std::iter::once("apps").chain(genre_keys()) {
+            let intel = self.clone();
+            let country = country.clone();
+            let shared = shared.clone();
+            jobs.push(tokio::spawn(async move {
+                let report = intel
+                    .explore_with(store, &country, Some(genre), INDEX_DEPTH, Some(shared))
+                    .await;
+                (genre, report)
+            }));
+        }
+        let mut overall = None;
+        let mut genres = Vec::new();
+        let mut errors = Vec::new();
+        for job in jobs {
+            match job.await {
+                Ok((genre, Ok(report))) => {
+                    errors.extend(report.errors.iter().map(|e| format!("{genre}: {e}")));
+                    if genre == "apps" {
+                        overall = Some(report);
+                    } else {
+                        genres.push(report);
+                    }
+                }
+                Ok((genre, Err(err))) => errors.push(format!("{genre}: {err}")),
+                Err(err) => errors.push(format!("chart task: {err}")),
+            }
+        }
+        if overall.is_none() && genres.is_empty() {
+            return Err(Error::Http(format!(
+                "every chart failed: {}",
+                errors.join("; ")
+            )));
+        }
+        let index = Arc::new(ChartIndex {
+            store,
+            country,
+            depth: INDEX_DEPTH,
+            overall,
+            genres,
+            errors,
+            built_at: now_rfc3339(),
+        });
+        self.index
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, (Instant::now(), index.clone()));
+        Ok(index)
+    }
+
+    pub async fn niches(
+        &self,
+        store: Store,
+        country: &str,
+        sort: &str,
+        genres: &[String],
+        examples: usize,
+        standouts: usize,
+    ) -> Result<NicheReport> {
+        let index = self.chart_index(store, country).await?;
+        niche::niches(&index, sort, genres, examples, standouts)
+    }
+
+    /// Search the store for each term and place the results on the charts.
+    pub async fn trend_apps(
+        &self,
+        store: Store,
+        country: &str,
+        terms: &[String],
+        limit: usize,
+    ) -> Result<Vec<TermMatch>> {
+        let terms: Vec<&str> = terms
+            .iter()
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty())
+            .collect();
+        if terms.is_empty() {
+            return Err(Error::Invalid("give at least one term".into()));
+        }
+        if terms.len() > 10 {
+            return Err(Error::Invalid("at most 10 terms per call".into()));
+        }
+        let index = self.chart_index(store, country).await?;
+        let mut out = Vec::new();
+        for term in terms {
+            let results = self.search(store, &index.country, term, 25).await?;
+            out.push(niche::match_term(&index, term, &results, limit));
+        }
+        Ok(out)
+    }
+
+    /// Whop's public platform trends, filtered and sorted. No API key is sent.
+    pub async fn whop_trends(
+        &self,
+        breakdown: whop::Breakdown,
+        window: Option<&str>,
+        business_type: Option<&str>,
+        filter: &whop::Filter<'_>,
+    ) -> Result<TrendReport> {
+        let window = whop::window(window)?;
+        let business_type = whop::business_type(business_type)?;
+        let key = format!(
+            "{}|{window}|{}",
+            breakdown.key(),
+            business_type.unwrap_or("")
+        );
+        let cached = self
+            .whop
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .filter(|(at, _)| at.elapsed() < WHOP_TTL)
+            .map(|(_, page)| page.clone());
+        let page = match cached {
+            Some(page) => page,
+            None => {
+                let page = Arc::new(
+                    whop::fetch(
+                        &self.http,
+                        breakdown,
+                        window,
+                        business_type,
+                        2,
+                        std::time::Duration::from_secs(4),
+                    )
+                    .await?,
+                );
+                self.whop
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(key, (Instant::now(), page.clone()));
+                page
+            }
+        };
+        let (trends, rows_matching) = whop::rank(&page.trends, filter)?;
+        let mut notes = vec![
+            "Whop public platform trends: sums over every Whop business, not one seller. Whop leaves out rows too small to publish.".to_string(),
+            format!("growth_pct compares {window} with the {window} before it."),
+        ];
+        if let Some(kind) = business_type {
+            notes.push(format!("Only businesses whose model is {kind}."));
+        }
+        if page.next.is_some() {
+            notes.push("Only the largest 2000 rows were read; smaller ones were not.".into());
+        }
+        Ok(TrendReport {
+            source: whop::TRENDS_URL,
+            breakdown,
+            business_type,
+            window,
+            window_from: page.window_from.clone(),
+            window_to: page.window_to.clone(),
+            data_as_of: page.data_as_of.clone(),
+            rows_read: page.trends.len(),
+            rows_matching,
+            sort: filter.sort.to_string(),
+            trends,
+            notes,
         })
     }
 
@@ -67,6 +273,130 @@ impl Intel {
             Store::Ios => apple::charts(&self.http, &country, kind, &genre, limit).await,
             Store::Android => google::charts(&self.http, &country, kind, &genre, limit).await,
         }
+    }
+
+    /// Grossing, free and paid charts for one store, country and genre,
+    /// merged per app. Modeled bands come from the app's overall ranks,
+    /// because the curves are fitted to overall charts: #1 in Weather is not
+    /// #1 overall. A chart that fails is reported in `errors`; the others
+    /// still show.
+    pub async fn explore(
+        &self,
+        store: Store,
+        country: &str,
+        genre: Option<&str>,
+        depth: u32,
+    ) -> Result<ExploreReport> {
+        self.explore_with(store, country, genre, depth, None).await
+    }
+
+    /// `overall`: the all-apps charts at this store, country and depth, when
+    /// the caller has already read them.
+    async fn explore_with(
+        &self,
+        store: Store,
+        country: &str,
+        genre: Option<&str>,
+        depth: u32,
+        overall: Option<Arc<Charts>>,
+    ) -> Result<ExploreReport> {
+        let country = country_code(country)?;
+        let genre_choice = resolve_genre(genre)?;
+        let top_level = is_top_level(store, genre_choice.apple);
+        let read_overall = !top_level && overall.is_none();
+        let mut jobs = Vec::new();
+        for (is_overall, kind) in CHART_KINDS.iter().map(|k| (false, *k)).chain(
+            CHART_KINDS
+                .iter()
+                .map(|k| (true, *k))
+                .filter(|_| read_overall),
+        ) {
+            let intel = self.clone();
+            let country = country.clone();
+            let genre = if is_overall {
+                None
+            } else {
+                genre.map(str::to_string)
+            };
+            jobs.push(tokio::spawn(async move {
+                let result = intel
+                    .charts(store, &country, kind, genre.as_deref(), depth)
+                    .await;
+                (is_overall, kind, result)
+            }));
+        }
+        let mut charts = Charts::new();
+        let mut overall_read = Charts::new();
+        let mut errors = Vec::new();
+        for job in jobs {
+            match job.await {
+                Ok((false, kind, Ok(rows))) => {
+                    charts.insert(kind, rows);
+                }
+                Ok((true, kind, Ok(rows))) => {
+                    overall_read.insert(kind, rows);
+                }
+                Ok((false, kind, Err(err))) => errors.push(format!("{kind}: {err}")),
+                Ok((true, kind, Err(err))) => errors.push(format!(
+                    "overall {kind}: {err}; apps of this genre get no modeled band from it"
+                )),
+                Err(err) => errors.push(format!("chart task: {err}")),
+            }
+        }
+        if charts.is_empty() {
+            return Err(Error::Http(format!(
+                "every chart failed: {}",
+                errors.join("; ")
+            )));
+        }
+        if store == Store::Ios {
+            let ids: Vec<String> = charts
+                .values()
+                .flatten()
+                .map(|entry| entry.app.app_id.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            match apple::lookup_many(&self.http, &country, &ids).await {
+                Ok(details) => {
+                    let by_id: HashMap<String, AppRecord> = details
+                        .into_iter()
+                        .map(|app| (app.app_id.clone(), app))
+                        .collect();
+                    for entry in charts.values_mut().flatten() {
+                        if let Some(detail) = by_id.get(&entry.app.app_id) {
+                            fill_from_lookup(&mut entry.app, detail);
+                        }
+                    }
+                }
+                Err(err) => errors.push(format!("app details: {err}")),
+            }
+        }
+        let tracked: BTreeSet<String> = self
+            .db
+            .tracked()?
+            .into_iter()
+            .filter(|row| row.store == store && row.country == country)
+            .map(|row| row.app_id)
+            .collect();
+        let overall: &Charts = if top_level {
+            &charts
+        } else {
+            overall.as_deref().unwrap_or(&overall_read)
+        };
+        let rows = merge_explore(store, &country, &charts, overall, &tracked);
+        let (revenue_floor, downloads_floor) = floors(store, &country, overall);
+        Ok(ExploreReport {
+            store,
+            country,
+            genre: genre_choice.apple.to_string(),
+            depth,
+            top_level,
+            revenue_floor,
+            downloads_floor,
+            rows,
+            errors,
+        })
     }
 
     pub async fn app(&self, store: Store, country: &str, app_id: &str) -> Result<AppRecord> {
@@ -489,6 +819,190 @@ impl Intel {
     }
 }
 
+type Charts = HashMap<ChartKind, Vec<ChartEntry>>;
+
+const CHART_KINDS: [ChartKind; 3] = [
+    ChartKind::TopGrossing,
+    ChartKind::TopFree,
+    ChartKind::TopPaid,
+];
+
+/// The all-apps charts are top-level. So is Google Play's games chart,
+/// because Play's all-apps chart leaves games out.
+pub fn is_top_level(store: Store, genre: &str) -> bool {
+    genre == "apps" || (store == Store::Android && genre == "games")
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExploreRow {
+    pub app: AppRecord,
+    /// Ranks on this view's charts (the genre's, in a genre view).
+    pub grossing_rank: Option<u32>,
+    pub free_rank: Option<u32>,
+    pub paid_rank: Option<u32>,
+    /// Ranks on the top-level charts, which the modeled bands come from.
+    pub overall_grossing_rank: Option<u32>,
+    pub overall_free_rank: Option<u32>,
+    pub overall_paid_rank: Option<u32>,
+    pub revenue_usd_per_day: Option<MoneyBand>,
+    pub downloads_per_day: Option<CountBand>,
+    pub confidence: u32,
+    pub confidence_label: String,
+    pub tracked: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExploreReport {
+    pub store: Store,
+    pub country: String,
+    pub genre: String,
+    /// How deep each chart was read. An app missing from a chart ranks below this.
+    pub depth: u32,
+    /// True when this view's charts are the top-level ones, so its ranks and
+    /// the overall ranks are the same.
+    pub top_level: bool,
+    /// The last app on the overall grossing chart: an app off that chart
+    /// earns less than this.
+    pub revenue_floor: Option<ChartFloor>,
+    /// The last app on the overall free chart.
+    pub downloads_floor: Option<ChartFloor>,
+    pub rows: Vec<ExploreRow>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChartFloor {
+    pub rank: u32,
+    pub name: String,
+    /// Modeled mid: US dollars a day for revenue, installs a day for downloads.
+    pub per_day: f64,
+}
+
+fn floors(
+    store: Store,
+    country: &str,
+    overall: &Charts,
+) -> (Option<ChartFloor>, Option<ChartFloor>) {
+    let last = |kind| {
+        overall
+            .get(&kind)
+            .and_then(|rows: &Vec<ChartEntry>| rows.iter().max_by_key(|e| e.rank))
+    };
+    let revenue = last(ChartKind::TopGrossing).and_then(|entry| {
+        let mut input = EstimateInput::bare(store, country, &entry.app.app_id);
+        input.grossing_rank = Some(entry.rank);
+        let band = estimate::estimate(&input).modeled.daily_revenue_usd?;
+        Some(ChartFloor {
+            rank: entry.rank,
+            name: entry.app.name.clone(),
+            per_day: band.mid,
+        })
+    });
+    let downloads = last(ChartKind::TopFree).and_then(|entry| {
+        let mut input = EstimateInput::bare(store, country, &entry.app.app_id);
+        input.chart_rank = Some(entry.rank);
+        input.chart_kind = Some(ChartKind::TopFree);
+        let band = estimate::estimate(&input).modeled.daily_downloads?;
+        Some(ChartFloor {
+            rank: entry.rank,
+            name: entry.app.name.clone(),
+            per_day: band.mid as f64,
+        })
+    });
+    (revenue, downloads)
+}
+
+/// Chart feeds carry rank and identity; the lookup adds what they leave out.
+fn fill_from_lookup(app: &mut AppRecord, detail: &AppRecord) {
+    if app.screenshots.is_empty() {
+        app.screenshots = detail.screenshots.clone();
+    }
+    app.rating = app.rating.or(detail.rating);
+    app.rating_count = app.rating_count.or(detail.rating_count);
+    app.genre = app.genre.take().or_else(|| detail.genre.clone());
+    app.developer = app.developer.take().or_else(|| detail.developer.clone());
+    app.version = app.version.take().or_else(|| detail.version.clone());
+    app.summary = app.summary.take().or_else(|| detail.summary.clone());
+    if app.price_cents.is_none() {
+        app.price_cents = detail.price_cents;
+        app.currency = detail.currency.clone();
+    }
+}
+
+/// Merge charts per app id, ordered grossing first, then free, then paid.
+/// Ranks shown are the view's own; the modeled bands use the app's ranks on
+/// `overall`, the top-level charts (the same map when the view is top-level).
+fn merge_explore(
+    store: Store,
+    country: &str,
+    charts: &Charts,
+    overall: &Charts,
+    tracked: &BTreeSet<String>,
+) -> Vec<ExploreRow> {
+    let index = |charts: &Charts| {
+        let mut ranks: HashMap<(String, ChartKind), u32> = HashMap::new();
+        for (kind, rows) in charts {
+            for entry in rows {
+                ranks.insert((entry.app.app_id.clone(), *kind), entry.rank);
+            }
+        }
+        ranks
+    };
+    let own = index(charts);
+    let top = index(overall);
+    let mut order: Vec<String> = Vec::new();
+    let mut apps: HashMap<String, AppRecord> = HashMap::new();
+    for kind in CHART_KINDS {
+        for entry in charts.get(&kind).into_iter().flatten() {
+            if let std::collections::hash_map::Entry::Vacant(slot) =
+                apps.entry(entry.app.app_id.clone())
+            {
+                order.push(slot.key().clone());
+                slot.insert(entry.app.clone());
+            }
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|id| {
+            let app = apps.remove(&id)?;
+            let rank = |ranks: &HashMap<(String, ChartKind), u32>, kind| {
+                ranks.get(&(id.clone(), kind)).copied()
+            };
+            let overall_grossing_rank = rank(&top, ChartKind::TopGrossing);
+            let overall_free_rank = rank(&top, ChartKind::TopFree);
+            let overall_paid_rank = rank(&top, ChartKind::TopPaid);
+            let mut input = EstimateInput::bare(store, country, &id);
+            input.name = Some(app.name.clone());
+            input.grossing_rank = overall_grossing_rank;
+            (input.chart_rank, input.chart_kind) = match (overall_free_rank, overall_paid_rank) {
+                (Some(rank), _) => (Some(rank), Some(ChartKind::TopFree)),
+                (None, Some(rank)) => (Some(rank), Some(ChartKind::TopPaid)),
+                (None, None) => (None, None),
+            };
+            input.price_cents = app.price_cents;
+            input.currency = app.currency.clone();
+            input.rating = app.rating;
+            input.rating_count = app.rating_count;
+            let est = estimate::estimate(&input);
+            Some(ExploreRow {
+                tracked: tracked.contains(&id),
+                grossing_rank: rank(&own, ChartKind::TopGrossing),
+                free_rank: rank(&own, ChartKind::TopFree),
+                paid_rank: rank(&own, ChartKind::TopPaid),
+                overall_grossing_rank,
+                overall_free_rank,
+                overall_paid_rank,
+                revenue_usd_per_day: est.modeled.daily_revenue_usd,
+                downloads_per_day: est.modeled.daily_downloads,
+                confidence: est.confidence.score,
+                confidence_label: est.confidence.label,
+                app,
+            })
+        })
+        .collect()
+}
+
 fn chart_fields(
     snap: Option<&crate::db::SnapshotView>,
 ) -> (Option<u32>, Option<ChartKind>, Option<u32>) {
@@ -697,7 +1211,7 @@ mod tests {
                 },
                 MockRoute {
                     method: None,
-                    contains: "rss.marketingtools.apple.com".into(),
+                    contains: "itunes.apple.com/us/rss/top".into(),
                     responses: vec![(200, chart)],
                 },
             ],
@@ -719,10 +1233,143 @@ mod tests {
     }
 
     fn play_like_apple_chart() -> String {
-        r#"{"feed":{"results":[
-            {"id":"1","name":"Other","artistName":"A"},
-            {"id":"111","name":"Notes","artistName":"Dev"}
+        r#"{"feed":{"entry":[
+            {"im:name":{"label":"Other"},"im:artist":{"label":"A"},"id":{"attributes":{"im:id":"1"}}},
+            {"im:name":{"label":"Notes"},"im:artist":{"label":"Dev"},"id":{"attributes":{"im:id":"111"}}}
         ]}}"#
             .into()
+    }
+
+    fn entry(id: &str, rank: u32) -> ChartEntry {
+        ChartEntry {
+            rank,
+            app: AppRecord::new(Store::Ios, "us", id, id.to_uppercase()),
+        }
+    }
+
+    #[test]
+    fn a_genre_view_models_from_overall_ranks() {
+        let mut genre = HashMap::new();
+        genre.insert(ChartKind::TopGrossing, vec![entry("a", 1), entry("b", 2)]);
+        genre.insert(ChartKind::TopFree, vec![entry("c", 1)]);
+        let mut overall = HashMap::new();
+        overall.insert(ChartKind::TopGrossing, vec![entry("x", 1), entry("a", 40)]);
+        overall.insert(ChartKind::TopFree, vec![entry("y", 1)]);
+        let rows = merge_explore(Store::Ios, "us", &genre, &overall, &BTreeSet::new());
+        let a = &rows[0];
+        assert_eq!(
+            (a.grossing_rank, a.overall_grossing_rank),
+            (Some(1), Some(40))
+        );
+        let mut at40 = EstimateInput::bare(Store::Ios, "us", "a");
+        at40.grossing_rank = Some(40);
+        assert_eq!(
+            a.revenue_usd_per_day.map(|b| b.mid),
+            estimate::estimate(&at40)
+                .modeled
+                .daily_revenue_usd
+                .map(|b| b.mid),
+            "#1 in the genre is modeled as #40 overall"
+        );
+        assert!(
+            rows[1].revenue_usd_per_day.is_none(),
+            "#2 in the genre is off the overall grossing chart"
+        );
+        assert!(
+            rows[2].downloads_per_day.is_none(),
+            "#1 free in the genre is off the overall free chart"
+        );
+        let (revenue, downloads) = floors(Store::Ios, "us", &overall);
+        let revenue = revenue.unwrap();
+        assert_eq!((revenue.rank, revenue.name.as_str()), (40, "A"));
+        assert_eq!(Some(revenue.per_day), a.revenue_usd_per_day.map(|b| b.mid));
+        assert_eq!(downloads.unwrap().rank, 1);
+    }
+
+    #[test]
+    fn play_games_and_all_apps_are_top_level() {
+        assert!(is_top_level(Store::Ios, "apps"));
+        assert!(is_top_level(Store::Android, "apps"));
+        assert!(is_top_level(Store::Android, "games"));
+        assert!(!is_top_level(Store::Ios, "games"));
+        assert!(!is_top_level(Store::Android, "weather"));
+    }
+
+    #[test]
+    fn explore_merges_charts_per_app_and_models_from_ranks() {
+        let mut charts = HashMap::new();
+        charts.insert(ChartKind::TopGrossing, vec![entry("a", 1), entry("b", 2)]);
+        charts.insert(ChartKind::TopFree, vec![entry("b", 1), entry("c", 2)]);
+        let tracked: BTreeSet<String> = ["c".to_string()].into();
+        let rows = merge_explore(Store::Ios, "us", &charts, &charts, &tracked);
+        let ids: Vec<&str> = rows.iter().map(|r| r.app.app_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["a", "b", "c"],
+            "grossing order first, then new free apps"
+        );
+        assert_eq!(
+            (rows[1].grossing_rank, rows[1].free_rank),
+            (Some(2), Some(1))
+        );
+        assert!(
+            rows[0].revenue_usd_per_day.is_some(),
+            "grossing rank gives revenue"
+        );
+        assert!(
+            rows[0].downloads_per_day.is_none(),
+            "grossing alone gives no downloads"
+        );
+        assert!(
+            rows[2].revenue_usd_per_day.is_none(),
+            "a free app with no grossing rank"
+        );
+        assert!(rows[2].downloads_per_day.is_some());
+        assert!(rows[2].tracked && !rows[0].tracked);
+    }
+
+    #[tokio::test]
+    async fn explore_keeps_the_charts_that_loaded_when_one_fails() {
+        let chart = play_like_apple_chart();
+        let http = HttpClient::mock(
+            vec![
+                MockRoute {
+                    method: None,
+                    contains: "rss/topgrossingapplications".into(),
+                    responses: vec![(404, "{}".into())],
+                },
+                MockRoute {
+                    method: None,
+                    contains: "itunes.apple.com/us/rss/top".into(),
+                    responses: vec![(200, chart)],
+                },
+                MockRoute {
+                    method: None,
+                    contains: "itunes.apple.com/lookup?id=1,111".into(),
+                    responses: vec![(
+                        200,
+                        r#"{"results":[{"trackId":111,"trackName":"Notes","userRatingCount":40,
+                            "screenshotUrls":["https://a/1.jpg","https://a/2.jpg"]}]}"#
+                            .into(),
+                    )],
+                },
+            ],
+            4,
+        );
+        let intel = Intel::open(&tmp(), http).unwrap();
+        let report = intel.explore(Store::Ios, "us", None, 50).await.unwrap();
+        let notes = report.rows.iter().find(|r| r.app.app_id == "111").unwrap();
+        assert_eq!(
+            notes.app.screenshots,
+            ["https://a/1.jpg", "https://a/2.jpg"],
+            "one batched lookup fills screenshots"
+        );
+        assert_eq!(notes.app.rating_count, Some(40));
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert!(report.errors[0].contains("top-grossing"));
+        assert_eq!(report.rows.len(), 2);
+        assert_eq!(report.rows[0].free_rank, Some(1));
+        assert_eq!(report.rows[0].paid_rank, Some(1));
+        assert!(report.rows.iter().all(|r| r.grossing_rank.is_none()));
     }
 }

@@ -6,338 +6,1888 @@
 <title>app-intel</title>
 <style>
   :root {
-    --bg: #10140f;
-    --panel: #181e16;
-    --ink: #e7ecdf;
-    --muted: #93a08c;
-    --line: #2c3628;
-    --gold: #e0b15a;
-    --sage: #8fceab;
-    --coral: #e07a5f;
-    --chip: #232b20;
+    --paper: #fff;
+    --paper-2: #f3f2ed;
+    --paper-3: #e7e6e0;
+    --ink: #1d1d1f;
+    --ink-2: #43433f;
+    --ink-3: #55554f;
+    --mute: #9b9b93;
+    --dim: #b8b8b1;
+    --line: #ececee;
+    --edge: #dcdcd7;
+    --blue: #2d6ae3;
+    --blue-soft: #eaf0fd;
+    --accent: var(--blue);
+    --up: #1f8a4c;
+    --down: #c62828;
+    --night: #1d1d1f;
+    --sans: "Inter Tight", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --head: "Stack Sans Headline", "Plus Jakarta Sans", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --pad: 40px;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    color-scheme: light;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 15px/1.45 "Avenir Next", "Segoe UI", sans-serif;
-  }
-  header {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    align-items: end;
-    padding: 22px 22px 12px;
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  h1, h2, h3 { font-family: var(--head); }
+
+  /* Top bar */
+  .top {
+    position: sticky; top: 0; z-index: 40; height: 56px;
+    display: flex; align-items: center; gap: 4px; padding: 0 16px;
+    background: rgba(255, 255, 255, .94); backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--line);
   }
-  h1 { font-size: 22px; margin: 0; letter-spacing: -0.03em; }
-  h1 span { color: var(--gold); }
-  .sub { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
-  .shell { display: grid; grid-template-columns: 180px 1fr; min-height: calc(100vh - 78px); }
-  nav { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-  nav button, .row button, form button {
-    background: var(--chip);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px;
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
+  .brand { display: flex; align-items: center; gap: 9px; margin-right: 14px; font-weight: 600; font-size: 15px; text-decoration: none; }
+  .brand i { width: 28px; height: 28px; border-radius: 8px; background: var(--ink); position: relative; }
+  .brand i::after { content: ""; position: absolute; inset: 8px 8px 8px 14px; border-radius: 2px; background: var(--blue); }
+  nav { display: flex; gap: 2px; }
+  nav a { height: 32px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 8px; font-size: 13.5px; color: var(--ink-2); text-decoration: none; }
+  nav a:hover { color: var(--ink); }
+  nav a[aria-current="page"] { color: var(--ink); background: var(--paper-2); }
+  nav a .n { color: var(--mute); margin-left: 4px; }
+  .sp { flex: 1; }
+  .market { display: flex; gap: 8px; align-items: center; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg button { flex: none; white-space: nowrap; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none; font-size: 13px; color: var(--ink-2); }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .country {
+    appearance: none; height: 34px; border: 0; box-shadow: inset 0 0 0 1px var(--edge); background-color: var(--paper); border-radius: 999px;
+    padding: 0 14px; font-size: 13.5px; color: var(--ink);
   }
-  nav button[aria-current="true"] { border-color: var(--gold); color: var(--gold); }
-  main { padding: 18px 22px 40px; }
-  form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-  input, select {
-    background: var(--panel);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px;
-    font: inherit;
+
+  main { padding: 0 0 80px; }
+  .view:not(#v-explore):not(#v-trends) { padding: 0 var(--pad); }
+  .view { animation: rise .5s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px;
+    border: 0; border-radius: 999px; font-size: 14px; font-weight: 500; text-decoration: none;
+    background: var(--ink); color: #fff; transition: background .2s;
   }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
-  .empty, .status { color: var(--muted); }
-  .error { color: var(--coral); }
-  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-  .card h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
-  .observed h2 { color: var(--gold); }
-  .modeled { border-style: dashed; }
-  .modeled h2 { color: var(--sage); }
-  .k { color: var(--muted); }
-  a { color: var(--sage); }
-  svg { display: block; }
-  @media (max-width: 800px) {
-    .shell { display: block; }
-    nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-    .split { grid-template-columns: 1fr; }
-    header { align-items: start; flex-direction: column; }
+  .btn:hover { background: #2e2e2a; }
+  .btn.ghost, .btn.outline { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+  .btn.ghost:hover, .btn.outline:hover { background: var(--paper-2); }
+  .btn.small { height: 32px; padding: 0 14px; font-size: 13px; }
+  .btn[disabled] { opacity: .5; cursor: default; }
+
+  /* Explore hero */
+  .hero { padding: 40px var(--pad) 30px; background-image: radial-gradient(rgba(13, 13, 12, .086) 1px, transparent 1px); background-size: 15px 15px; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: #82827a; }
+  .eyebrow::before { content: ""; width: 8px; height: 8px; background: var(--blue); }
+  h1 { margin: 0; font-size: clamp(34px, 4.2vw, 60px); font-weight: 400; line-height: 1.04; letter-spacing: -0.03em; }
+  .dim { color: var(--dim); }
+  .lede { margin: 16px 0 0; max-width: 820px; font-size: 16px; line-height: 1.55; color: var(--ink-3); min-height: 1.55em; }
+  .lede b { color: var(--ink); font-weight: 500; }
+  .ctarow { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 24px; }
+  .search {
+    flex: 0 1 560px; min-width: 300px; display: flex; align-items: center; gap: 12px; padding: 7px 7px 7px 20px;
+    background: var(--paper); border: 1px solid var(--edge); border-radius: 999px; box-shadow: 0 14px 40px rgba(15, 15, 14, .08); color: var(--dim);
+  }
+  .search:focus-within { border-color: #b9b9b2; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 8px 0; font-size: 15px; color: var(--ink); }
+  .search input::placeholder { color: var(--mute); }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .or { font-size: 13.5px; color: var(--dim); }
+  .ctarow > .btn.outline { height: 52px; padding: 0 22px; }
+  .hnote { margin: 12px 0 0; font-size: 12.5px; color: #a6a6a0; }
+  .results { margin-top: 12px; max-width: 560px; border: 1px solid var(--edge); border-radius: 18px; background: var(--paper); overflow: hidden; box-shadow: 0 14px 40px rgba(15, 15, 14, .08); }
+  .results .row { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .results .row:first-child { border-top: 0; }
+  .results .row:hover { background: #fafaf8; }
+  .results .acts { display: flex; gap: 6px; }
+
+  .chips { display: flex; gap: 4px; margin-top: 22px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: none; font-size: 13.5px; color: var(--ink-2); }
+  .chip:hover { color: var(--ink); background: rgba(13, 13, 12, .04); }
+  .chip[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+
+  /* Wall bar */
+  .wbar { display: flex; align-items: center; gap: 14px; margin: 6px var(--pad) 18px; font-size: 13.5px; color: var(--mute); }
+  .live { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); animation: pulse 2s ease infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--blue-soft); } }
+  .warn { font-size: 13px; color: var(--down); margin: -6px var(--pad) 14px; }
+
+  /* Wall */
+  .wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .card { position: relative; }
+  .tile { container-type: inline-size; position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; background: var(--paper-2); color: #fff; cursor: pointer; outline-offset: -2px; }
+  .tile .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; transition: transform .5s var(--ease); }
+  .tile .wash { position: absolute; inset: -30%; width: 160%; height: 160%; object-fit: cover; filter: blur(30px) saturate(1.5); }
+  .tile .icon { position: absolute; left: 50%; top: 44%; width: 38%; aspect-ratio: 1; translate: -50% -50%; border-radius: 23%; object-fit: cover; box-shadow: 0 20px 40px -14px rgba(0, 0, 0, .5); }
+  .tile .noicon { display: grid; place-items: center; font-weight: 600; font-size: 2rem; color: var(--ink); background: var(--paper); }
+  .tx, .tr {
+    position: absolute; top: 10px; z-index: 2; padding: 4px 10px; border-radius: 999px;
+    background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px); color: #fff;
+  }
+  .tx { left: 10px; font-size: 14px; font-weight: 600; cursor: help; }
+  .tr { right: 10px; font-size: 12px; font-weight: 500; }
+  .tstat {
+    position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: baseline; gap: 6px; padding: 28px 10px 9px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .75)); font-size: 12.5px; color: rgba(255, 255, 255, .8); transition: opacity .2s;
+  }
+  .tstat b { font-size: 17px; font-weight: 600; color: #fff; }
+  .thover {
+    position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 12px;
+    background: linear-gradient(rgba(0, 0, 0, .15), rgba(0, 0, 0, .85) 70%); opacity: 0; transition: opacity .2s;
+  }
+  .thover small { font-size: 12px; color: rgba(255, 255, 255, .7); }
+  .thover p { margin: 0; font-size: 13.5px; line-height: 1.35; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .tacts { display: flex; gap: 6px; }
+  .thover small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tacts a, .tacts button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; height: 34px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+  .tacts a { flex: 1; background: #fff; color: var(--ink); }
+  .tacts button { padding: 0 12px; background: rgba(255, 255, 255, .18); color: #fff; backdrop-filter: blur(6px); }
+  .tacts button[aria-pressed="true"] { background: var(--blue); }
+  @container (max-width: 240px) {
+    .thover { gap: 6px; padding: 10px; }
+    .thover p { font-size: 13px; -webkit-line-clamp: 2; }
+    .tacts { flex-direction: column; }
+    .tacts a, .tacts button { height: 32px; font-size: 13px; }
+    .tacts a { flex: none; }
+  }
+  .tdot { margin-left: auto; align-self: center; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px #fff; }
+  @media (hover: hover) {
+    .tile:hover .shot { transform: scale(1.04); }
+    .tile:hover .thover, .tile:focus-visible .thover, .tile:focus-within .thover { opacity: 1; }
+    .tile:hover .tstat, .tile:focus-within .tstat { opacity: 0; }
+  }
+  @media (hover: none) { .thover { display: none; } }
+  .skel .tile { background: linear-gradient(100deg, var(--paper-2) 30%, var(--paper-3) 50%, var(--paper-2) 70%); background-size: 300% 100%; animation: shimmer 1.4s infinite linear; }
+  @keyframes shimmer { to { background-position: -150% 0; } }
+
+  .more { display: flex; justify-content: center; padding: 28px 16px 0; }
+  .more div { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 14px; color: #6b6b65; }
+  .more b { font-size: 17px; font-weight: 600; color: var(--ink); }
+  .more .btn { margin-top: 10px; }
+  .footnote { margin: 36px var(--pad) 0; max-width: 760px; font-size: 12.5px; line-height: 1.55; color: var(--mute); }
+
+  [data-tip] { cursor: help; }
+  .tip {
+    position: fixed; z-index: 90; max-width: 260px; padding: 9px 11px; border-radius: 10px;
+    background: var(--ink); color: #f4f4f2; font-size: 12.5px; line-height: 1.4;
+    box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .4); pointer-events: none;
+    opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .2s var(--ease);
+  }
+  .tip.on { opacity: 1; transform: none; }
+
+  /* Secondary views */
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 40px 0 8px; }
+  h2 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em; line-height: 1.06; font-weight: 400; }
+  .muted { color: var(--dim); }
+  .sub { margin: 12px 0 0; color: var(--ink-3); max-width: 64ch; font-size: 15px; }
+  .group { margin-top: 34px; }
+  .group > h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .group > h3 span { color: var(--mute); font-weight: 400; font-size: 13.5px; }
+  .list { border-top: 1px solid var(--line); }
+  .item { display: grid; grid-template-columns: 48px minmax(160px, 1.6fr) repeat(3, minmax(90px, 1fr)) auto; gap: 16px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+  .item:hover { background: #fafaf8; }
+  .item img, .item .ph { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: var(--paper-2); }
+  .ph { display: grid; place-items: center; font-weight: 600; color: var(--ink-2); }
+  .nm { min-width: 0; }
+  .nm b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nm small { color: var(--mute); font-size: 12.5px; }
+  .stat { font-size: 12.5px; color: var(--mute); line-height: 1.3; }
+  .stat b { display: block; font-size: 16px; color: var(--ink); font-weight: 500; letter-spacing: -0.01em; }
+  .delta { font-size: 12px; font-weight: 600; margin-left: 4px; }
+  .delta.up { color: var(--up); } .delta.down { color: var(--down); }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .linkish { border: 0; background: none; padding: 4px 6px; color: var(--ink-2); font-size: 13px; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+  .linkish:hover { color: var(--ink); text-decoration-color: var(--ink-2); }
+  .empty { margin-top: 30px; padding: 28px; border-radius: 12px; background: var(--paper-2); max-width: 640px; }
+  .empty h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+  .empty p { margin: 0 0 16px; color: var(--ink-3); }
+  .form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 22px; align-items: center; }
+  .field { height: 40px; border: 1px solid var(--edge); background: var(--paper); border-radius: 999px; padding: 0 16px; min-width: 0; font-size: 14px; }
+  .field:focus { outline: none; border-color: #b9b9b2; }
+
+  /* Dropdown: a styled menu over a hidden native <select> */
+  .dd { position: relative; display: inline-flex; min-width: 0; }
+  .dd > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+  .dd-btn {
+    position: relative; width: 100%; display: flex; align-items: center; gap: 8px; padding-right: 38px;
+    text-align: left; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s;
+  }
+  .dd-btn:hover { background-color: #fafaf8; }
+  .dd-btn[aria-expanded="true"] { border-color: #b9b9b2; }
+  .dd-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+  .dd-label .dd-text { overflow: hidden; text-overflow: ellipsis; }
+  .dd-chev { position: absolute; right: 15px; top: 50%; margin-top: -6px; color: var(--ink-2); transition: transform .2s var(--ease); }
+  .dd-btn[aria-expanded="true"] .dd-chev { transform: rotate(180deg); }
+  .dd-ico { width: 20px; height: 20px; border-radius: 5px; flex: none; object-fit: cover; background: var(--paper-2); }
+  .dd-flag { flex: none; font-size: 15px; line-height: 1; }
+  .dd-sub { flex: none; font-size: 12px; color: var(--mute); }
+  .dd-menu {
+    position: absolute; z-index: 80; top: calc(100% + 6px); left: 0;
+    min-width: 100%; width: max-content; max-width: min(420px, calc(100vw - 24px));
+    padding: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(15, 15, 14, .14), 0 2px 6px rgba(15, 15, 14, .05);
+    opacity: 0; visibility: hidden; transform: translateY(-4px) scale(.98); transform-origin: top left;
+    transition: opacity .14s, transform .2s var(--ease), visibility 0s linear .2s;
+  }
+  .dd.open .dd-menu { opacity: 1; visibility: visible; transform: none; transition: opacity .14s, transform .2s var(--ease); }
+  .dd.up .dd-menu { top: auto; bottom: calc(100% + 6px); transform-origin: bottom left; }
+  .dd.right .dd-menu { left: auto; right: 0; transform-origin: top right; }
+  .dd-menu:focus { outline: none; }
+  .dd-find { display: block; width: 100%; height: 34px; margin-bottom: 6px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--paper-2); font-size: 13.5px; outline: none; }
+  .dd-find::placeholder { color: var(--mute); }
+  .dd-list { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .dd-opt { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 9px; font-size: 14px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .dd-opt .dd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dd-opt.active { background: var(--paper-2); }
+  .dd-opt[aria-selected="true"] { font-weight: 500; }
+  .dd-tick { flex: none; color: var(--blue); visibility: hidden; }
+  .dd-opt[aria-selected="true"] .dd-tick { visibility: visible; }
+  .dd-empty { padding: 10px; font-size: 13px; color: var(--mute); }
+  .hist { grid-column: 2 / -1; padding: 6px 0 4px; }
+  .hist svg { display: block; width: 100%; max-width: 520px; height: 84px; }
+  .hist p { margin: 4px 0 0; font-size: 12.5px; color: var(--mute); }
+  .note { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--paper-2); color: var(--ink-3); font-size: 14px; max-width: 72ch; }
+  .note b { color: var(--ink); font-weight: 600; }
+  .appchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .appchip { display: inline-flex; align-items: center; gap: 7px; border: 0; box-shadow: inset 0 0 0 1px var(--edge); background: var(--paper); border-radius: 999px; padding: 4px 12px 4px 4px; font-size: 13.5px; }
+  .appchip img { width: 22px; height: 22px; border-radius: 6px; }
+  .appchip:hover { background: var(--paper-2); }
+  .adhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 30px 0 6px; }
+  .adhead b { font-size: 24px; font-weight: 500; letter-spacing: -0.02em; }
+  .creatives { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 16px; }
+  .creative { border-radius: 12px; padding: 16px; background: var(--paper-2); display: flex; flex-direction: column; gap: 8px; }
+  .creative .who { font-weight: 600; font-size: 14px; }
+  .creative .body { color: var(--ink-3); font-size: 14px; white-space: pre-wrap; }
+  .creative .foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--mute); }
+  .outlinks { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* Detail modal */
+  .md {
+    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: rgba(20, 20, 18, .45); backdrop-filter: blur(6px);
+    opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s linear .2s;
+  }
+  .md.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+  .md-box {
+    position: relative; display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: 100%; width: min(940px, 100%); height: min(640px, calc(100vh - 40px));
+    border-radius: 18px; background: var(--paper); box-shadow: 0 30px 80px rgba(20, 20, 18, .25); overflow: hidden;
+    transform: translateY(10px) scale(.99); transition: transform .35s var(--ease);
+  }
+  .md.on .md-box { transform: none; }
+  .md-media { position: relative; overflow: hidden; height: 100%; background: var(--night); color: #fff; isolation: isolate; }
+  .md-media .mwash { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(24px) brightness(.75) saturate(1.2); z-index: -1; }
+  .md-media .mshot { position: absolute; inset: 64px 0 0; width: 100%; height: calc(100% - 64px); object-fit: contain; }
+  .md-media .noshot { display: grid; place-items: center; height: 100%; }
+  .md-media .noshot img { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .7); }
+  .md-who { position: absolute; z-index: 1; top: 12px; left: 12px; right: 12px; display: flex; gap: 9px; align-items: center; text-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
+  .md-who img { width: 36px; height: 36px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+  .md-who b { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .md-who span { display: block; font-size: 12px; opacity: .85; }
+  .md-side { position: absolute; right: 10px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; text-align: center; font-size: 10.5px; font-weight: 600; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+  .md-side b { display: block; font-size: 15px; }
+  .md-x { position: absolute; top: 12px; right: 12px; z-index: 3; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f1f1f2; font-size: 20px; line-height: 1; color: var(--ink); }
+  .md-body { display: flex; flex-direction: column; gap: 14px; padding: 22px; overflow: auto; min-height: 0; }
+  .md-body > * { flex-shrink: 0; }
+  .md-src { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .md-body h3 { margin: 0; padding-right: 30px; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+  .md-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .md-stats div { padding: 10px 12px; border-radius: 10px; background: var(--paper-2); min-width: 0; }
+  .md-stats b { display: block; font-size: 22px; font-weight: 300; letter-spacing: -0.02em; }
+  .md-stats b.a { color: var(--blue); font-weight: 400; }
+  .md-stats span { font-size: 12px; color: var(--mute); }
+  .md-body h5 { margin: 4px 0 0; font-size: 12.5px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .beats { list-style: none; margin: 0; padding: 0; }
+  .beats li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+  .beats li:first-child { border-top: 0; }
+  .beats code { padding-top: 2px; font-family: var(--mono); font-size: 12px; color: var(--mute); }
+  .beats b { font-weight: 600; }
+  .shots { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+  .shots button { flex: none; position: relative; border: 0; padding: 0; background: var(--paper-2); border-radius: 8px; overflow: hidden; }
+  .shots img { display: block; height: 128px; width: auto; }
+  .shots button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .cta { align-self: flex-start; height: 44px; padding: 0 22px; }
+  .md-note { margin: -4px 0 0; font-size: 12.5px; color: var(--mute); }
+  .md-sec { padding-top: 14px; border-top: 1px solid var(--line); }
+  .md-sec h5 { margin: 0 0 8px; }
+  .big-num { font-size: 28px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; }
+  .big-num small { font-size: 13px; letter-spacing: 0; color: var(--mute); margin-left: 3px; }
+  .range { position: relative; height: 6px; margin: 12px 0 6px; border-radius: 99px; background: var(--paper-2); }
+  .range span { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: #c9d8f8; }
+  .range i { position: absolute; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--blue); translate: -50% 0; }
+  .scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--mute); }
+  .why { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  .ranks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ranks div { background: var(--paper-2); padding: 10px 12px; border-radius: 10px; }
+  .ranks b { display: block; font-size: 20px; font-weight: 300; letter-spacing: -0.02em; }
+  .ranks span { font-size: 12px; color: var(--mute); }
+  .review { padding: 8px 0; border-top: 1px solid var(--line); }
+  .review:first-of-type { border-top: 0; padding-top: 0; }
+  .stars { color: #e0a100; letter-spacing: 1px; font-size: 12px; }
+  .review b { font-size: 14px; }
+  .review p { margin: 3px 0 0; font-size: 13.5px; color: var(--ink-3); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; z-index: 95; translate: -50% 0;
+    padding: 10px 16px; border-radius: 999px; background: var(--ink); color: #f4f4f2; font-size: 13.5px;
+    opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .3s var(--ease); pointer-events: none; max-width: min(560px, 90vw);
+  }
+  .toast.on { opacity: 1; transform: none; }
+
+  /* Trends */
+  #v-trends .hero { padding-bottom: 34px; }
+  .tw { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .models { display: grid; grid-template-columns: repeat(8, minmax(128px, 1fr)); gap: 8px; margin-top: 26px; overflow-x: auto; scrollbar-width: none; }
+  .models::-webkit-scrollbar { display: none; }
+  .model {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px 14px;
+    border: 0; border-radius: 12px; text-align: left; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow .2s, background .2s;
+  }
+  .model:hover { box-shadow: inset 0 0 0 1px var(--edge); }
+  .model span { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+  .model b { font: 500 19px/1.2 var(--head); letter-spacing: -0.02em; }
+  .model i { font-style: normal; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .model[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+  .model[aria-pressed="true"] span { color: #c9c9c3; }
+  .model[aria-pressed="true"] .up { color: #7ddca1; }
+  .model[aria-pressed="true"] .down { color: #ff9a8f; }
+  .tsec { margin: 34px var(--pad) 0; }
+  .tsec > header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tsec h3 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
+  .tsec header .tnote { font-size: 13px; color: var(--mute); }
+  .tsec header .sp { flex: 1; }
+  .marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+  .mrow { display: flex; gap: 8px; width: max-content; padding: 4px 0; animation: drift 90s linear infinite; }
+  .mrow.b { animation-direction: reverse; animation-duration: 110s; }
+  .marquee:hover .mrow { animation-play-state: paused; }
+  @keyframes drift { to { transform: translateX(-50%); } }
+  .tchip {
+    display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; white-space: nowrap;
+  }
+  .tchip:hover, .tchip[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
+  .tchip i { font-style: normal; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  /* Each tile is inset by a 3px paper border and rounds its own corners, so
+     the outer corners and the selection ring both follow the curve. */
+  .tmap { position: relative; height: 440px; margin: 0 -3px; }
+  .tile2 {
+    position: absolute; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 7px 8px;
+    border: 3px solid var(--paper); border-radius: 11px; background-clip: padding-box;
+    text-align: left; overflow: hidden; color: var(--ink); transition: filter .15s;
+  }
+  .tile2:hover { filter: brightness(.94); }
+  .tile2[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: -4px; }
+  .tile2.dark[aria-pressed="true"] { outline-color: #fff; }
+  .tile2.dark .up, .tile2.dark .down { color: #fff; }
+  .tile2 b {
+    display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none;
+    font-size: 12.5px; font-weight: 600; line-height: 15px; overflow-wrap: break-word;
+  }
+  .tile2 b.sm { font-size: 11.5px; line-height: 14px; }
+  .tile2 .only { display: flex; height: 100%; align-items: center; }
+  .tile2 i { flex: none; font-style: normal; font-size: 11.5px; line-height: 14px; font-variant-numeric: tabular-nums; opacity: .85; }
+  .tile2.dark { color: #fff; }
+  .tlegend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--mute); }
+  .tlegend span { display: inline-flex; align-items: center; gap: 6px; }
+  .tlegend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+  .tapps { margin: 34px var(--pad) 0; padding: 26px; border-radius: 16px; background: var(--paper-2); scroll-margin-top: 72px; }
+  .tapps h3 { margin: 0; font-size: clamp(24px, 2.4vw, 32px); font-weight: 400; letter-spacing: -0.03em; }
+  .tapps .kick { margin: 0 0 6px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: #82827a; }
+  .wstats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 18px 0 22px; }
+  .wstats div { padding: 10px 12px; border-radius: 10px; background: var(--paper); }
+  .wstats b { display: block; font: 500 18px/1.25 var(--head); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .wstats span { font-size: 11.5px; color: var(--ink-3); }
+  .tterm { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .tterm .field { flex: 1 1 260px; }
+  .verdict { margin: 0 0 16px; font-size: 15px; color: var(--ink-2); max-width: 80ch; }
+  .verdict b { color: var(--ink); }
+  .agrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .acard { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 12px; background: var(--paper); text-decoration: none; transition: box-shadow .2s; }
+  .acard:hover { box-shadow: inset 0 0 0 1px var(--edge); }
+  .acard.off { opacity: .62; }
+  .acard img, .acard .noicon { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--paper-2); display: grid; place-items: center; font-weight: 600; }
+  .acard .nm { min-width: 0; }
+  .acard .nm b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acard .nm small { display: block; font-size: 12px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acard .facts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+  .fact { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--paper-2); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fact.k { background: var(--ink); color: #fff; }
+  .fact.a { background: var(--blue-soft); color: var(--blue); }
+  .tload { padding: 22px 0; color: var(--ink-3); font-size: 14px; }
+  .tload::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--blue); animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .25; } }
+  .ttable { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .ttable th { position: sticky; top: 56px; z-index: 1; padding: 9px 10px; background: var(--paper); border-bottom: 1px solid var(--edge); text-align: right; font-weight: 500; font-size: 12px; color: var(--mute); white-space: nowrap; }
+  .ttable th:nth-child(-n+2), .ttable td:nth-child(-n+2) { text-align: left; }
+  .ttable th button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+  .ttable th button:hover, .ttable th[aria-sort="ascending"] button, .ttable th[aria-sort="descending"] button { color: var(--ink); }
+  .ttable th button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+  .ttable th .arr { display: inline-block; width: .8em; }
+  .ttable td { padding: 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .ttable td > button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 10px; cursor: pointer; }
+  .ttable tr:hover td { background: var(--paper-2); }
+  .ttable tr[aria-current="true"] td { background: var(--blue-soft); }
+  .ttable td:first-child { width: 44px; color: var(--mute); }
+  .ttable i { font-style: normal; }
+  .ttable td:nth-child(2) { white-space: normal; font-weight: 500; }
+  .tmore { display: flex; justify-content: center; margin-top: 16px; }
+  @media (max-width: 1060px) { .agrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 760px) {
+    .models { grid-template-columns: repeat(8, 132px); }
+    .tmap { height: 340px; }
+    .tapps { padding: 18px; }
+    .agrid { grid-template-columns: minmax(0, 1fr); }
+    .wstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ttable .opt { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .mrow { animation: none; } .marquee { overflow-x: auto; } }
+
+  @media (max-width: 1280px) { .wall { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  @media (max-width: 1060px) { .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 860px) {
+    .item { grid-template-columns: 44px 1fr auto; }
+    .item .stat.opt { display: none; }
+    .md-box { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; max-height: calc(100vh - 40px); overflow-y: auto; }
+    .md-media { height: 58vh; }
+    .md-body { overflow: visible; }
+  }
+  @media (max-width: 760px) {
+    :root { --pad: 16px; }
+    .top { height: auto; flex-wrap: wrap; padding: 8px 12px; row-gap: 6px; }
+    nav { order: 3; width: 100%; overflow-x: auto; }
+    .hero { padding: 28px var(--pad) 22px; }
+    h1 { font-size: 32px; }
+    .search { flex-basis: 100%; min-width: 0; padding-left: 14px; }
+    .or { display: none; }
+    .ctarow > .btn.outline { width: 100%; }
+    .wbar { flex-wrap: wrap; }
+    #sorts { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .wall { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .md-body { padding: 18px; }
+    .md-stats { gap: 6px; }
+    .md-stats div { padding: 9px 10px; }
+    .md-stats b { font-size: 19px; }
+    .md-stats span { display: block; font-size: 11px; line-height: 1.3; }
+  }
+  @media (max-width: 520px) { .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>app-<span>intel</span></h1>
-    <p class="sub">Observed store data on the left of an estimate. Modeled bands on the right. No ad spend.</p>
-  </div>
-  <p class="sub" id="health">connecting…</p>
-</header>
-<div class="shell">
-  <nav>
-    <button data-tab="charts" aria-current="true">Charts</button>
-    <button data-tab="search">Search</button>
-    <button data-tab="watch">Watchlist</button>
-    <button data-tab="keywords">Keywords</button>
-    <button data-tab="estimate">Estimate</button>
-    <button data-tab="ads">Ads</button>
+<header class="top">
+  <a class="brand" href="#explore"><i></i>app-intel</a>
+  <nav aria-label="Sections">
+    <a href="#explore" data-view="explore">Explore</a>
+    <a href="#trends" data-view="trends">Trends</a>
+    <a href="#tracked" data-view="tracked">Tracked<span class="n" id="nTracked"></span></a>
+    <a href="#keywords" data-view="keywords">Keywords</a>
+    <a href="#ads" data-view="ads">Ads</a>
   </nav>
-  <main>
-    <section id="charts">
-      <form id="chart-form">
-        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
-        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
-        <select name="kind"><option>top-free</option><option>top-paid</option><option>top-grossing</option></select>
-        <input name="genre" placeholder="genre, optional" aria-label="genre">
-        <input name="limit" value="25" size="4" aria-label="limit">
-        <button>Load chart</button>
-      </form>
-      <div id="chart-out" class="empty">Load a chart to see the current public ranking.</div>
+  <span class="sp"></span>
+  <div class="market">
+    <div class="seg" role="group" aria-label="Store">
+      <button type="button" data-store="ios">App Store</button>
+      <button type="button" data-store="android">Google Play</button>
+    </div>
+    <select class="country" id="country" aria-label="Country"></select>
+  </div>
+</header>
+
+<main>
+  <section id="v-explore" class="view" hidden>
+    <div class="hero">
+      <p class="eyebrow">App revenue tracker</p>
+      <h1 id="headline">Top-earning apps on the App Store.</h1>
+      <p class="lede" id="lede">&nbsp;</p>
+      <div class="ctarow">
+        <form class="search" id="searchForm" role="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Search any app to inspect or track it" autocomplete="off" aria-label="Search apps">
+          <button class="btn" type="submit">Find the app</button>
+        </form>
+        <span class="or">or</span>
+        <a class="btn outline" href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a>
+      </div>
+      <p class="hnote">Ranks are live from the stores. Revenue is modeled from rank: a band, not a measurement.</p>
+      <div class="results" id="results" hidden></div>
+      <div class="chips" id="genres" role="group" aria-label="Genre"></div>
+    </div>
+    <div class="wbar">
+      <span class="live"><i></i>New store charts every day</span>
+      <span id="count">Loading…</span>
+      <span class="sp"></span>
+      <div class="seg" id="sorts" role="group" aria-label="Sort">
+        <button class="pill" type="button" data-sort="grossing">Most revenue</button>
+        <button class="pill" type="button" data-sort="ratio" title="Download rank ÷ revenue rank. Above 1× means the app earns more than its downloads suggest.">Revenue per download</button>
+        <button class="pill" type="button" data-sort="downloads">Most downloads</button>
+      </div>
+    </div>
+    <p class="warn" id="warn" hidden></p>
+    <div class="wall" id="grid"></div>
+    <div class="more" id="moreBox" hidden><div><b id="moreTitle"></b><span>Same chart, same order, further down.</span><button class="btn" id="more" type="button">Show more</button></div></div>
+    <p class="footnote">Ranks are live from Apple's and Google's public charts. Revenue and downloads are modeled from each app's rank on the overall charts, even in a genre view: a band, not a measurement. An app below the overall top 100 shows "&lt;" the figure for #100. The revenue curve is anchored on one public figure (Appfigures, ChatGPT, January 2026); open an app to see the range and confidence.</p>
+  </section>
+
+  <section id="v-trends" class="view" hidden>
+    <div class="hero">
+      <p class="eyebrow">Whop trends × app stores</p>
+      <h1 id="tHead">What people pay for, and the apps that serve it.</h1>
+      <p class="lede" id="tLede">&nbsp;</p>
+      <div class="tw">
+        <div class="seg" role="group" aria-label="Window">
+          <button type="button" data-tw="7d">7 days</button>
+          <button type="button" data-tw="30d">30 days</button>
+          <button type="button" data-tw="90d">90 days</button>
+        </div>
+        <span class="hnote" style="margin:0">Each window is compared with the one before it.</span>
+      </div>
+      <div class="models" id="tModels" role="group" aria-label="Business model"></div>
+    </div>
+    <p class="warn" id="tWarn" hidden></p>
+
+    <section class="tsec">
+      <header><h3>Trending industries</h3><span class="tnote" id="tChipNote"></span></header>
+      <div class="marquee" id="tChips"></div>
     </section>
-    <section id="search" hidden>
-      <form id="search-form">
-        <input name="q" placeholder="search term" required aria-label="search">
-        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
-        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
-        <button>Search</button>
-      </form>
-      <div id="search-out" class="empty">Search returns public store order, not a device-measured rank.</div>
+
+    <section class="tsec">
+      <header><h3>Market map</h3><span class="tnote">Size is revenue, colour is growth. Pick an industry to see its apps.</span></header>
+      <div class="tmap" id="tMap"></div>
+      <div class="tlegend"><span style="--c:var(--up)">Growing</span><span style="--c:var(--paper-3)">No earlier figure</span><span style="--c:var(--down)">Shrinking</span></div>
     </section>
-    <section id="watch" hidden>
-      <form id="snap-form"><button>Refresh snapshots</button></form>
-      <div id="watch-out" class="empty">No tracked apps yet. Search and track one, or use the CLI.</div>
+
+    <section class="tapps" id="tApps" hidden></section>
+
+    <section class="tsec">
+      <header>
+        <h3>All industries</h3>
+        <span class="tnote" id="tCount"></span>
+        <span class="sp"></span>
+        <div class="seg" role="group" aria-label="Sort industries">
+          <button class="pill" type="button" data-ts="revenue">Most revenue</button>
+          <button class="pill" type="button" data-ts="growth">Fastest growing</button>
+          <button class="pill" type="button" data-ts="new_businesses">Most new sellers</button>
+          <button class="pill" type="button" data-ts="revenue_per_business" title="Revenue divided by the number of businesses selling in the industry.">Revenue per seller</button>
+        </div>
+      </header>
+      <table class="ttable">
+        <thead><tr id="tHeads"><th>#</th><th data-col="name">Industry</th><th data-col="revenue">Revenue</th><th data-col="growth">Growth</th><th class="opt" data-col="businesses">Sellers</th><th class="opt" data-col="new_businesses">New sellers</th><th class="opt" data-col="customers">Customers</th><th class="opt" data-col="revenue_per_business">Per seller</th><th class="opt" data-col="whop_index" title="Whop's own 0–100 market opportunity score">Whop index</th></tr></thead>
+        <tbody id="tRows"></tbody>
+      </table>
+      <div class="tmore" id="tMoreBox" hidden><button class="btn ghost" type="button" data-tmore>Show more</button></div>
     </section>
-    <section id="keywords" hidden>
-      <form id="kw-form">
-        <input name="term" placeholder="keyword" required aria-label="keyword">
-        <input name="app_id" placeholder="app id" required aria-label="app id">
-        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
-        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
-        <button>Track keyword</button>
-      </form>
-      <div id="kw-out" class="empty">Keyword ranks are saved locally after each check.</div>
-    </section>
-    <section id="estimate" hidden>
-      <form id="est-form">
-        <input name="app_id" placeholder="app id" required aria-label="app id">
-        <select name="store"><option value="ios">iOS</option><option value="android">Android</option></select>
-        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
-        <button>Estimate</button>
-      </form>
-      <div id="est-out" class="empty">Estimates show low, mid, and high. A single number is not the product.</div>
-    </section>
-    <section id="ads" hidden>
-      <form id="ads-form">
-        <input name="q" placeholder="advertiser or keyword" required aria-label="ad query">
-        <input name="country" value="us" maxlength="2" size="3" aria-label="country">
-        <button>Look up</button>
-      </form>
-      <div id="ads-out" class="empty">Public library links always. A creative count only when META_AD_LIBRARY_TOKEN is set.</div>
-    </section>
-  </main>
-</div>
+    <p class="footnote">Industry figures are Whop's public platform trends (api.whop.com, read without a key): gross revenue summed over every Whop business, so they show what people pay for on Whop, not one seller. Whop leaves out rows too small to publish. The apps section searches the store you picked for the industry's name and places each result on the live charts; dollars are modeled from overall chart ranks, a band, not a measurement.</p>
+  </section>
+
+  <section id="v-tracked" class="view" hidden>
+    <div class="head">
+      <div>
+        <h2>Tracked apps. <span class="muted">By genre.</span></h2>
+        <p class="sub" id="trackedSub">Snapshots record rank, ratings and version so changes show up here.</p>
+      </div>
+      <button class="btn" id="snap" type="button">Refresh snapshots</button>
+    </div>
+    <div class="chips" id="trackedGenres" role="group" aria-label="Filter by genre"></div>
+    <div id="trackedBody"></div>
+  </section>
+
+  <section id="v-keywords" class="view" hidden>
+    <div class="head">
+      <div>
+        <h2>Keywords. <span class="muted">Where you show up.</span></h2>
+        <p class="sub">Each check records an app's position in store search for a term. iOS uses the public iTunes Search API order; Android uses the public Play search page.</p>
+      </div>
+      <button class="btn ghost" id="checkAll" type="button">Check all</button>
+    </div>
+    <form class="form" id="kwForm">
+      <input class="field" id="kwTerm" placeholder="Search term, e.g. ai chat" maxlength="80" required style="flex:1 1 220px">
+      <select class="field" id="kwApp" style="flex:1 1 220px" aria-label="App"></select>
+      <button class="btn" type="submit">Add keyword</button>
+    </form>
+    <div id="kwBody"></div>
+  </section>
+
+  <section id="v-ads" class="view" hidden>
+    <div class="head">
+      <div>
+        <h2>Ads. <span class="muted">Who is buying attention.</span></h2>
+        <p class="sub">Look up an app or brand in Meta's Ad Library and Google's Ads Transparency Center. Spend is never estimated.</p>
+      </div>
+    </div>
+    <form class="form" id="adForm">
+      <input class="field" id="adQ" placeholder="App or brand name" maxlength="120" required style="flex:1 1 260px">
+      <select class="field" id="adRegion" aria-label="Region"></select>
+      <button class="btn" type="submit">Look up ads</button>
+    </form>
+    <div class="appchips" id="adApps"></div>
+    <p class="tnote"><b>What shows here.</b> Meta's API lists commercial ads only where they ran in the EU or the UK, and only with a <code>META_AD_LIBRARY_TOKEN</code> set when <code>app-intel serve</code> starts. Google publishes no ads API, so its button opens the Transparency Center search.</p>
+    <div id="adBody"></div>
+  </section>
+</main>
+
+<div class="md" id="sheet" aria-hidden="true"></div>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script>
-const $ = (s) => document.querySelector(s);
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+"use strict";
+const GENRES = [
+  ["all", "All apps"], ["games", "Games"], ["productivity", "Productivity"], ["finance", "Finance"],
+  ["social-networking", "Social"], ["entertainment", "Entertainment"], ["photo-video", "Photo & Video"],
+  ["health-fitness", "Health & Fitness"], ["education", "Education"], ["lifestyle", "Lifestyle"],
+  ["shopping", "Shopping"], ["music", "Music"], ["business", "Business"], ["utilities", "Utilities"],
+  ["travel", "Travel"], ["food-drink", "Food & Drink"], ["news", "News"], ["sports", "Sports"],
+  ["books", "Books"], ["navigation", "Navigation"], ["medical", "Medical"], ["weather", "Weather"]
+];
+const COUNTRIES = [
+  ["us", "US"], ["gb", "UK"], ["ca", "Canada"], ["au", "Australia"], ["fr", "France"], ["de", "Germany"],
+  ["es", "Spain"], ["it", "Italy"], ["nl", "Netherlands"], ["se", "Sweden"], ["ie", "Ireland"], ["pl", "Poland"],
+  ["jp", "Japan"], ["kr", "Korea"], ["br", "Brazil"], ["mx", "Mexico"], ["in", "India"]
+];
+const STORE_NAME = { ios: "App Store", android: "Google Play" };
+const PAGE = 40;
+
+const saved = JSON.parse(localStorage.getItem("app-intel:ui") || "{}");
+const S = {
+  store: saved.store || "ios",
+  country: saved.country || "us",
+  genre: saved.genre || "all",
+  sort: saved.sort || "grossing",
+  shown: PAGE,
+  report: null,
+  watch: [],
+  trackedGenre: "all",
+  loadSeq: 0
+};
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const save = () => localStorage.setItem("app-intel:ui", JSON.stringify({ store: S.store, country: S.country, genre: S.genre, sort: S.sort }));
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function dash(v) { return v === null || v === undefined || v === "" ? "—" : esc(v); }
-async function api(path, opts) {
-  const res = await fetch(path, opts);
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || "GET",
+    headers: opts.body ? { "content-type": "application/json" } : undefined,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
   const text = await res.text();
-  let data;
-  try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(text.slice(0, 180)); }
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
   return data;
 }
-function table(headers, rows) {
-  if (!rows.length) return '<p class="empty">Nothing returned.</p>';
-  const head = headers.map((h) => `<th>${esc(h)}</th>`).join("");
-  const body = rows.map((row) => `<tr>${row.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("");
-  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+function money(v) {
+  if (v == null) return "—";
+  if (v >= 1e6) return "$" + (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+  if (v >= 1e3) return "$" + Math.round(v / 1e3) + "K";
+  return "$" + Math.round(v);
 }
-function showError(el, err) { el.innerHTML = `<p class="error">${esc(err.message || err)}</p>`; }
-document.querySelectorAll("nav button").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("nav button").forEach((b) => b.removeAttribute("aria-current"));
-    btn.setAttribute("aria-current", "true");
-    document.querySelectorAll("main section").forEach((s) => { s.hidden = s.id !== btn.dataset.tab; });
-    if (btn.dataset.tab === "watch") loadWatch();
-    if (btn.dataset.tab === "keywords") loadKeywords();
-  });
-});
-$("#chart-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const q = new URLSearchParams({ store: f.get("store"), country: f.get("country"), kind: f.get("kind"), limit: f.get("limit") || "25" });
-  if (f.get("genre")) q.set("genre", f.get("genre"));
-  const out = $("#chart-out");
-  out.textContent = "Loading…";
-  try {
-    const rows = await api("/api/charts?" + q);
-    out.innerHTML = table(["Rank", "App", "Name", "Developer"], rows.map((r) => [
-      esc(r.rank), esc(r.app.app_id), esc(r.app.name), dash(r.app.developer)
-    ]));
-  } catch (err) { showError(out, err); }
-});
-$("#search-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const out = $("#search-out");
-  out.textContent = "Searching…";
-  try {
-    const rows = await api(`/api/search?q=${encodeURIComponent(f.get("q"))}&store=${f.get("store")}&country=${f.get("country")}`);
-    if (!rows.length) { out.innerHTML = '<p class="empty">No apps returned.</p>'; return; }
-    out.innerHTML = table(["#", "App", "Name", "Rating", ""], rows.map((app, i) => [
-      String(i + 1),
-      esc(app.app_id),
-      esc(app.name),
-      dash(app.rating == null ? null : Number(app.rating).toFixed(1)),
-      `<button data-track="${esc(app.app_id)}" data-store="${esc(f.get("store"))}" data-country="${esc(f.get("country"))}">Track</button>`
-    ]));
-    out.querySelectorAll("button[data-track]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-          await api("/api/track", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ store: btn.dataset.store, country: btn.dataset.country, app_id: btn.dataset.track }) });
-          btn.textContent = "Tracked";
-        } catch (err) { btn.textContent = "Failed"; }
-      });
-    });
-  } catch (err) { showError(out, err); }
-});
-async function loadWatch() {
-  const out = $("#watch-out");
-  try {
-    const rows = await api("/api/watchlist");
-    if (!rows.length) { out.innerHTML = '<p class="empty">No tracked apps yet.</p>'; return; }
-    out.innerHTML = table(["App", "Store", "Rank", "Change", "Velocity", "Version"], rows.map((r) => [
-      esc(r.name || r.app_id),
-      `${esc(r.store)} ${esc(r.country)}`,
-      dash(r.chart_rank),
-      r.rank_delta == null ? "—" : esc(r.rank_delta > 0 ? `+${r.rank_delta}` : r.rank_delta),
-      r.rating_velocity_per_day == null ? "—" : esc(Number(r.rating_velocity_per_day).toFixed(1)),
-      r.version_changed ? "changed" : dash(r.version)
-    ]));
-  } catch (err) { showError(out, err); }
+function count(v) {
+  if (v == null) return "—";
+  if (v >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (v >= 1e3) return Math.round(v / 1e3) + "K";
+  return String(Math.round(v));
 }
-$("#snap-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const out = $("#watch-out");
-  out.textContent = "Refreshing…";
-  try {
-    const report = await api("/api/snapshot", { method: "POST" });
-    await loadWatch();
-    const note = document.createElement("p");
-    note.className = "status";
-    note.textContent = `Apps ${report.apps_ok} ok, ${report.apps_failed} failed. Keywords ${report.keywords_ok} ok.`;
-    out.prepend(note);
-  } catch (err) { showError(out, err); }
-});
-async function loadKeywords() {
-  const out = $("#kw-out");
-  try {
-    const rows = await api("/api/keywords");
-    if (!rows.length) { out.innerHTML = '<p class="empty">No keywords yet.</p>'; return; }
-    out.innerHTML = table(["Id", "Term", "App", "Rank", "Change", ""], rows.map((r) => [
-      esc(r.id), esc(r.term), esc(r.app_id), dash(r.latest_rank),
-      r.rank_delta == null ? "—" : esc(r.rank_delta > 0 ? `+${r.rank_delta}` : r.rank_delta),
-      `<button data-kw="${esc(r.id)}">History</button>`
-    ]));
-    out.querySelectorAll("button[data-kw]").forEach((btn) => {
-      btn.addEventListener("click", () => showHistory(btn.dataset.kw, out));
-    });
-  } catch (err) { showError(out, err); }
+function icon(u, size) {
+  if (!u) return "";
+  if (u.includes("mzstatic.com")) return u.replace(/\/\d+x\d+bb\.(png|jpe?g|webp)$/, `/${size}x${size}bb.png`);
+  if (u.includes("googleusercontent.com")) return u.replace(/=[swh]\d+[^/]*$/, "") + "=s" + size;
+  return u;
 }
-async function showHistory(id, out) {
+function shot(u, w) {
+  if (!u) return "";
+  if (u.includes("mzstatic.com")) return u.replace(/\/\d+x\d+[a-z]*\.(png|jpe?g|webp)$/, `/${w}x${Math.round(w * 2.2)}bb.jpg`);
+  if (u.includes("googleusercontent.com")) return u.replace(/=[swh]\d+[^/]*$/, "") + "=w" + w;
+  return u;
+}
+function pitch(app) {
+  const text = String(app.summary || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const first = text.split(/(?<=[.!?])\s/)[0];
+  return first.length > 160 ? first.slice(0, 157).trimEnd() + "…" : first;
+}
+function initials(name) { return esc(String(name || "?").trim().slice(0, 1).toUpperCase()); }
+function storeUrl(app) {
+  if (app.store_url) return app.store_url;
+  return app.store === "ios"
+    ? `https://apps.apple.com/${app.country}/app/id${encodeURIComponent(app.app_id)}`
+    : `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.app_id)}&gl=${app.country.toUpperCase()}`;
+}
+function ago(iso) {
+  if (!iso) return "never";
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 3600);
+}
+
+/* Ratio: download rank over revenue rank. Pure presentation of two observed ranks. */
+function ratioOf(r, depth) {
+  const dl = r.free_rank || r.paid_rank;
+  if (!r.grossing_rank) {
+    // Off the revenue chart: its revenue rank is worse than depth, so the ratio is an upper bound.
+    return dl ? { value: dl / (depth + 1), upper: true, dl } : null;
+  }
+  const value = (dl || depth + 1) / r.grossing_rank;
+  return { value, lower: !dl, dl };
+}
+function ratioLabel(q) {
+  const n = q.value >= 10 ? Math.round(q.value) : Math.max(0.1, Math.round(q.value * 10) / 10);
+  return (q.lower ? "≥" : q.upper ? "<" : "") + n.toLocaleString() + "×";
+}
+function ratioTip(r, q, depth) {
+  if (q.upper) return `Download rank ÷ revenue rank. #${q.dl} by downloads, not in the top ${depth} by revenue. Under 1× means it earns less than its downloads suggest.`;
+  const dl = q.lower ? `not in the top ${depth} by downloads` : `#${q.dl} by downloads`;
+  return `Download rank ÷ revenue rank. #${r.grossing_rank} by revenue, ${dl}. The higher it is, the more each user pays.`;
+}
+/* Bands come from overall chart ranks. An app off the overall chart is
+   below its last app, so the report's floor is an upper bound for it. */
+function floorFor(row, report, kind) {
+  const app = row.app;
+  if (!report || report.store !== app.store || report.country !== app.country) return null;
+  return report[kind] || null;
+}
+function genreLabel() {
+  return (GENRES.find(g => g[0] === S.genre) || [])[1] || "";
+}
+
+/* ---------- Explore ---------- */
+function renderChrome() {
+  $$("[data-store]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.store === S.store)));
+  $("#country").value = S.country;
+  $("#genres").innerHTML = GENRES.map(([slug, label]) =>
+    `<button class="chip" type="button" data-genre="${slug}" aria-pressed="${slug === S.genre}">${esc(label)}</button>`).join("");
+  $$("#sorts .pill").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === S.sort)));
+  const genreLabel = GENRES.find(g => g[0] === S.genre)[1];
+  const country = COUNTRIES.find(c => c[0] === S.country)?.[1] || S.country.toUpperCase();
+  $("#headline").innerHTML = S.genre === "all"
+    ? `Top-earning apps on ${S.store === "ios" ? "the App Store" : "Google Play"}. <span class="dim">Right now, ${esc(country)}.</span>`
+    : `Top earners in ${esc(genreLabel)}. <span class="dim">${esc(STORE_NAME[S.store])}, ${esc(country)}.</span>`;
+}
+
+function skeleton(n = 12) {
+  $("#grid").innerHTML = Array.from({ length: n }, (_, i) =>
+    `<div class="card skel" style="--i:${i}"><div class="tile"></div></div>`).join("");
+}
+
+async function loadExplore() {
+  const seq = ++S.loadSeq;
+  S.report = null;
+  S.shown = PAGE;
+  renderChrome();
+  skeleton();
+  $("#count").textContent = "Loading charts…";
+  $("#lede").innerHTML = "&nbsp;";
+  $("#warn").hidden = true;
+  $("#moreBox").hidden = true;
   try {
-    const rows = await api(`/api/keywords/${id}/history`);
-    const ranks = rows.map((r) => r.rank).filter((n) => n != null);
-    let spark = "";
-    if (ranks.length > 1) {
-      const min = Math.min(...ranks), max = Math.max(...ranks), span = (max - min) || 1;
-      const pts = ranks.map((v, i) => {
-        const x = 2 + (i / (ranks.length - 1)) * 116;
-        const y = 2 + ((v - min) / span) * 24;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
-      spark = `<svg viewBox="0 0 120 28" width="120" height="28" aria-label="rank history, lower is better"><polyline fill="none" stroke="#e0b15a" stroke-width="1.6" points="${pts}"/></svg>`;
+    const q = new URLSearchParams({ store: S.store, country: S.country, limit: "100" });
+    if (S.genre !== "all") q.set("genre", S.genre);
+    const report = await api("/api/explore?" + q);
+    if (seq !== S.loadSeq) return;
+    S.report = report;
+    if (report.errors.length) {
+      $("#warn").hidden = false;
+      $("#warn").textContent = "Some charts did not load: " + report.errors.join(" · ");
     }
-    const box = document.createElement("div");
-    box.innerHTML = `<p class="status">Keyword ${esc(id)} history. Lower rank is better.</p>${spark}` +
-      table(["When", "Rank", "Results"], rows.map((r) => [esc(r.captured_at), dash(r.rank), esc(r.result_count)]));
-    out.append(box);
-  } catch (err) { showError(out, err); }
+    renderLede();
+    renderGrid();
+  } catch (err) {
+    if (seq !== S.loadSeq) return;
+    $("#grid").innerHTML = "";
+    $("#count").textContent = "Charts unavailable";
+    $("#warn").hidden = false;
+    $("#warn").textContent = err.message;
+  }
 }
-$("#kw-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
+
+function sortedRows() {
+  const r = S.report;
+  if (!r) return [];
+  const rows = r.rows.slice();
+  if (S.sort === "downloads") {
+    return rows.filter(x => x.free_rank).sort((a, b) => a.free_rank - b.free_rank);
+  }
+  const g = rows.filter(x => x.grossing_rank);
+  if (S.sort === "ratio") {
+    return g.sort((a, b) => ratioOf(b, r.depth).value - ratioOf(a, r.depth).value || a.grossing_rank - b.grossing_rank);
+  }
+  return g.sort((a, b) => a.grossing_rank - b.grossing_rank);
+}
+
+function renderLede() {
+  const r = S.report;
+  const top = r.rows.filter(x => x.grossing_rank).sort((a, b) => a.grossing_rank - b.grossing_rank);
+  if (!top.length) { $("#lede").textContent = "No grossing chart for this market and genre."; return; }
+  const first = top[0];
+  const dl = first.free_rank ? `#${first.free_rank} by downloads` : `outside the top ${r.depth} by downloads`;
+  let text = `<b>${esc(first.app.name)}</b> is #1 by revenue and ${dl}.`;
+  const hidden = top.find(x => x.grossing_rank <= 15 && !x.free_rank && !x.paid_rank);
+  if (hidden) text += ` <b>${esc(hidden.app.name)}</b> ranks #${hidden.grossing_rank} by revenue without making the top ${r.depth} by downloads.`;
+  $("#lede").innerHTML = text;
+}
+
+function cardHtml(row) {
+  const r = S.report;
+  const app = row.app;
+  const id = esc(app.app_id);
+  const q = ratioOf(row, r.depth);
+  const first = (app.screenshots || [])[0];
+  const showDownloads = S.sort === "downloads";
+  const band = showDownloads ? row.downloads_per_day : row.revenue_usd_per_day;
+  const floor = band ? null : floorFor(row, r, showDownloads ? "downloads_floor" : "revenue_floor");
+  const fmt = showDownloads ? count : money;
+  const value = band ? fmt(band.mid) : floor ? "&lt; " + fmt(floor.per_day) : "—";
+  const unit = showDownloads ? "installs/day, est." : "/day, est.";
+  const rankBadge = showDownloads ? `#${row.free_rank} free` : `#${row.grossing_rank} grossing`;
+  const media = first
+    ? `<img class="shot" src="${esc(shot(first, 460))}" alt="" loading="lazy">`
+    : app.icon_url
+      ? `<img class="wash" src="${esc(icon(app.icon_url, 128))}" alt="" loading="lazy" aria-hidden="true"><img class="icon" src="${esc(icon(app.icon_url, 512))}" alt="" loading="lazy">`
+      : `<span class="icon noicon">${initials(app.name)}</span>`;
+  const meta = [app.name, app.rating_count ? `${count(app.rating_count)} ratings` : app.developer].filter(Boolean).join(" · ");
+  return `<article class="card" data-id="${id}">
+    <div class="tile" role="button" tabindex="0" data-open="${id}" aria-label="${esc(app.name)} details">
+      ${media}
+      ${q ? `<span class="tx" data-tip="${esc(ratioTip(row, q, r.depth))}">${ratioLabel(q)}</span>` : ""}
+      <span class="tr">${rankBadge}</span>
+      <span class="tstat"><b>${value}</b>${unit}${row.tracked ? `<i class="tdot" title="Tracked"></i>` : ""}</span>
+      <span class="thover">
+        <small>${esc(meta)}</small>
+        <p>${esc(pitch(app) || app.name)}</p>
+        <span class="tacts"><a href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a><button type="button" data-track="${id}" aria-pressed="${!!row.tracked}">${row.tracked ? "Tracked" : "Track"}</button></span>
+      </span>
+    </div>
+  </article>`;
+}
+
+function renderGrid() {
+  const rows = sortedRows();
+  const visible = rows.slice(0, S.shown);
+  $("#grid").innerHTML = visible.map(cardHtml).join("");
+  $("#count").textContent = rows.length ? `Showing ${visible.length}` : "No apps on this chart";
+  $("#count").title = `${rows.length} apps on this chart`;
+  $("#moreBox").hidden = visible.length >= rows.length;
+  $("#moreTitle").textContent = `${visible.length} of ${rows.length} apps`;
+}
+
+function findRow(id) {
+  return S.report?.rows.find(r => r.app.app_id === id) || null;
+}
+
+async function setTracked(app, on) {
+  if (on) {
+    await api("/api/track", { method: "POST", body: { store: app.store, country: app.country, app_id: app.app_id, label: app.name } });
+  } else {
+    const q = new URLSearchParams({ store: app.store, country: app.country, app_id: app.app_id });
+    await api("/api/track?" + q, { method: "DELETE" });
+  }
+  const row = findRow(app.app_id);
+  if (row) row.tracked = on;
+  $$(`[data-track="${CSS.escape(app.app_id)}"]`).forEach(b => {
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = on ? "Tracked" : "Track";
+  });
+  $$(`.card[data-id="${CSS.escape(app.app_id)}"] .tstat`).forEach(st => {
+    const dot = $(".tdot", st);
+    if (on && !dot) st.insertAdjacentHTML("beforeend", `<i class="tdot" title="Tracked"></i>`);
+    if (!on && dot) dot.remove();
+  });
+  await loadWatch();
+  toast(on ? `Tracking ${app.name}. Refresh snapshots to record its ranks.` : `Stopped tracking ${app.name}.`);
+}
+
+async function doSearch(term) {
+  const box = $("#results");
+  box.hidden = false;
+  box.innerHTML = `<div class="row"><span></span><span class="stat">Searching ${esc(STORE_NAME[S.store])}…</span><span></span></div>`;
   try {
-    const row = await api("/api/keywords", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ term: f.get("term"), app_id: f.get("app_id"), store: f.get("store"), country: f.get("country") }) });
-    await api(`/api/keywords/${row.id}/check`, { method: "POST" });
-    loadKeywords();
-  } catch (err) { showError($("#kw-out"), err); }
-});
-$("#est-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const out = $("#est-out");
-  out.textContent = "Estimating…";
+    const q = new URLSearchParams({ store: S.store, country: S.country, q: term, limit: "8" });
+    const apps = await api("/api/search?" + q);
+    S.searchApps = apps;
+    if (!apps.length) { box.innerHTML = `<div class="row"><span></span><span class="stat">No apps found for “${esc(term)}”.</span><span></span></div>`; return; }
+    const tracked = new Set(S.watch.filter(w => w.store === S.store && w.country === S.country).map(w => w.app_id));
+    box.innerHTML = apps.map(a => `<div class="row">
+      ${a.icon_url ? `<img src="${esc(icon(a.icon_url, 96))}" alt="" width="40" height="40" style="border-radius:10px">` : `<span class="ph" style="width:40px;height:40px;border-radius:10px">${initials(a.name)}</span>`}
+      <div class="nm"><b>${esc(a.name)}</b><small>${esc([a.developer, a.genre].filter(Boolean).join(" · "))}</small></div>
+      <div class="acts">
+        <button class="btn ghost small" type="button" data-sopen="${esc(a.app_id)}">Details</button>
+        <button class="btn small" type="button" data-strack="${esc(a.app_id)}" ${tracked.has(a.app_id) ? "disabled" : ""}>${tracked.has(a.app_id) ? "Tracked" : "Track"}</button>
+      </div></div>`).join("");
+  } catch (err) {
+    box.innerHTML = `<div class="row"><span></span><span class="stat">${esc(err.message)}</span><span></span></div>`;
+  }
+}
+
+/* ---------- Detail sheet ---------- */
+function rangeHtml(band, fmt, lo, hi) {
+  const pos = v => Math.max(0, Math.min(100, (Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * 100));
+  return `<p class="why" style="margin-top:6px">Range ${fmt(band.low)} – ${fmt(band.high)}</p>
+    <div class="range" role="img" aria-label="Range ${fmt(band.low)} to ${fmt(band.high)} on a log scale from ${fmt(lo)} to ${fmt(hi)}"><span style="left:${pos(band.low)}%;right:${100 - pos(band.high)}%"></span><i style="left:${pos(band.mid)}%"></i></div>
+    <div class="scale"><span>${fmt(lo)}</span><span>log scale</span><span>${fmt(hi)}</span></div>`;
+}
+
+function openSheet(row) {
+  const app = row.app;
+  const r = S.report;
+  const q = r ? ratioOf(row, r.depth) : null;
+  const rev = row.revenue_usd_per_day;
+  const dl = row.downloads_per_day;
+  const tracked = !!row.tracked || S.watch.some(w => w.app_id === app.app_id && w.store === app.store && w.country === app.country);
+  const shots = app.screenshots || [];
+  const heroImg = shots[0];
+  const title = pitch(app) || app.name;
+  const place = row.grossing_rank ? `#${row.grossing_rank} grossing` : row.free_rank ? `#${row.free_rank} free` : row.paid_rank ? `#${row.paid_rank} paid` : "";
+  const kicker = [STORE_NAME[app.store], app.genre, place].filter(Boolean).join(" · ");
+  const floor = rev ? null : floorFor(row, r, "revenue_floor");
+  const dfloor = dl ? null : floorFor(row, r, "downloads_floor");
+  const og = row.overall_grossing_rank;
+  // In a genre view the ranks shown are inside the genre; bands use overall ranks.
+  const inGenre = !!r && !r.top_level && r.rows.includes(row);
+  const chartName = `${STORE_NAME[app.store]}${inGenre ? " " + genreLabel() : ""} grossing chart`;
+  const modeled = rev && og ? `modeled at ${money(rev.mid)} a day (${money(rev.low)} – ${money(rev.high)})` : "";
+  const under = floor ? `so it earns less than #${floor.rank} overall ${floor.name}, modeled at ${money(floor.per_day)} a day` : "";
+  const sheet = $("#sheet");
+  const beats = [];
+  if (row.grossing_rank) {
+    const text = !inGenre
+      ? `Ranks #${row.grossing_rank} on the ${chartName}${modeled ? ", " + modeled : ""}.`
+      : og
+        ? `Ranks #${row.grossing_rank} on the ${chartName} and #${og} overall, ${modeled}.`
+        : `Ranks #${row.grossing_rank} on the ${chartName} but not in the overall top ${floor ? floor.rank : r.depth}${under ? ", " + under : ""}.`;
+    beats.push([`#${row.grossing_rank}`, "Revenue.", text]);
+  } else if (floor && (row.free_rank || row.paid_rank)) {
+    beats.push([`>#${floor.rank}`, "Revenue.", `Not on the grossing chart, ${under}. With no revenue rank there is no estimate of its own.`]);
+  }
+  if (q) beats.push([ratioLabel(q), "Monetization.", ratioTip(row, q, r.depth)]);
+  if (app.rating) beats.push([`★${app.rating.toFixed(1)}`, "Proof.", `${app.rating.toFixed(1)} stars${app.rating_count ? ` from ${count(app.rating_count)} ratings` : ""}.`]);
+  if (app.price_cents === 0) beats.push(["Free", "Price.", row.grossing_rank ? "Free to download, so its grossing rank comes from in-app purchases and subscriptions." : "Free to download, so any revenue comes from in-app purchases, subscriptions or ads."]);
+  else if (app.price_cents) beats.push([(app.price_cents / 100).toFixed(2), "Price.", `Paid up front at ${(app.price_cents / 100).toFixed(2)} ${app.currency || ""}.`.replace(" .", ".")]);
+  sheet.innerHTML = `<div class="md-box" role="dialog" aria-modal="true" aria-label="${esc(app.name)}">
+    <div class="md-media">
+      ${heroImg
+        ? `<img class="mwash" src="${esc(shot(heroImg, 300))}" alt="" aria-hidden="true"><img class="mshot" src="${esc(shot(heroImg, 720))}" alt="${esc(app.name)} screenshot 1">`
+        : `${app.icon_url ? `<img class="mwash" src="${esc(icon(app.icon_url, 128))}" alt="" aria-hidden="true">` : ""}<div class="noshot">${app.icon_url ? `<img src="${esc(icon(app.icon_url, 512))}" alt="">` : ""}</div>`}
+      <div class="md-who">
+        ${app.icon_url ? `<img src="${esc(icon(app.icon_url, 128))}" alt="">` : ""}
+        <div><b>${esc(app.name)}</b><span>${esc(app.developer || "")}</span></div>
+      </div>
+      <div class="md-side">
+        ${app.rating ? `<div><b>★ ${app.rating.toFixed(1)}</b>rating</div>` : ""}
+        ${app.rating_count ? `<div><b>${count(app.rating_count)}</b>ratings</div>` : ""}
+        ${app.price_cents != null ? `<div><b>${app.price_cents ? (app.price_cents / 100).toFixed(2) : "Free"}</b>${app.price_cents ? esc(app.currency || "") : "price"}</div>` : ""}
+      </div>
+    </div>
+    <button class="md-x" type="button" data-close aria-label="Close">×</button>
+    <div class="md-body">
+      <p class="md-src">${esc(kicker)}</p>
+      <h3>${esc(title)}</h3>
+      <div class="md-stats">
+        <div><b class="a">${q ? ratioLabel(q) : "—"}</b><span>Revenue per download</span></div>
+        <div><b>${rev ? money(rev.mid) : floor ? "&lt; " + money(floor.per_day) : "—"}</b><span>Revenue / day, est.</span></div>
+        <div><b>${dl ? count(dl.mid) : dfloor ? "&lt; " + count(dfloor.per_day) : "—"}</b><span>Downloads / day, est.</span></div>
+      </div>
+      ${beats.length ? `<h5>Why it earns</h5>
+        <ol class="beats">${beats.map(([c, b, t]) => `<li><code>${esc(c)}</code><span><b>${esc(b)}</b> ${esc(t)}</span></li>`).join("")}</ol>` : ""}
+      ${shots.length ? `<h5>How it sells</h5>
+        <div class="shots">${shots.map((u, i) => `<button type="button" data-shot="${i}" aria-pressed="${i === 0}" aria-label="Show screenshot ${i + 1}"><img src="${esc(shot(u, 300))}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
+      <a class="btn cta" href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a>
+      <p class="md-note">Opens slopacc.com in a new tab.</p>
+      <div class="md-sec">
+        <h5>Manage</h5>
+        <div class="acts" style="justify-content:flex-start">
+          <button class="btn small" type="button" data-sheet-track aria-pressed="${tracked}">${tracked ? "Stop tracking" : "Track this app"}</button>
+          <button class="btn ghost small" type="button" data-sheet-ads>See its ads</button>
+        </div>
+        <form class="form" data-sheet-kw style="margin-top:10px">
+          <input class="field" name="term" placeholder="Track a keyword for this app" maxlength="80" required style="flex:1">
+          <button class="btn ghost small" type="submit">Add</button>
+        </form>
+      </div>
+      <div class="md-sec">
+        <h5>Revenue per day · modeled</h5>
+        ${rev ? `<div class="big-num">${money(rev.mid)}<small>/day</small></div>${rangeHtml(rev, money, 1e3, 1e7)}
+          <p class="why">${og ? `From overall grossing rank #${og}, developer net.` : "From modeled downloads and its price, not from a grossing rank."} Confidence ${row.confidence}/95 (${esc(row.confidence_label)}). A band, not a measurement.</p>`
+          : `<p class="why">${row.grossing_rank === undefined ? "Not on the charts in this view, so there is no rank to model from." : row.grossing_rank && inGenre ? `#${row.grossing_rank} in ${esc(genreLabel())} by revenue, but not in the overall top ${floor ? floor.rank : r.depth}, so revenue is not modeled${floor ? `. It earns less than #${floor.rank} overall ${esc(floor.name)}, modeled at ${money(floor.per_day)} a day` : ""}. The model is fitted to overall ranks.` : floor ? `Not on the grossing chart, so revenue is not modeled. It earns less than #${floor.rank} overall ${esc(floor.name)}, modeled at ${money(floor.per_day)} a day.` : "Not on the grossing chart, so revenue is not modeled."}</p>`}
+      </div>
+      <div class="md-sec">
+        <h5>Downloads per day · modeled</h5>
+        ${dl ? `<div class="big-num">${count(dl.mid)}<small>/day</small></div>${rangeHtml(dl, count, 100, 1e6)}
+          <p class="why">From overall ${row.overall_free_rank ? `free rank #${row.overall_free_rank}` : `paid rank #${row.overall_paid_rank}`}.</p>`
+          : `<p class="why">${(row.free_rank || row.paid_rank) && inGenre ? `On the ${esc(genreLabel())} download chart but not the overall top ${dfloor ? dfloor.rank : r.depth}, so downloads are not modeled${dfloor ? `. It gets fewer than #${dfloor.rank} overall ${esc(dfloor.name)}, modeled at ${count(dfloor.per_day)} a day` : ""}.` : "Not on the free or paid chart, so downloads are not modeled."}</p>`}
+      </div>
+      <div class="md-sec">
+        <h5>Chart ranks · observed</h5>
+        <div class="ranks">
+          <div><b>${row.grossing_rank ? "#" + row.grossing_rank : "—"}</b><span>Grossing${inGenre ? " · " + esc(genreLabel()) : ""}</span></div>
+          <div><b>${row.free_rank ? "#" + row.free_rank : "—"}</b><span>Free${inGenre ? " · " + esc(genreLabel()) : ""}</span></div>
+          <div><b>${row.paid_rank ? "#" + row.paid_rank : "—"}</b><span>Paid${inGenre ? " · " + esc(genreLabel()) : ""}</span></div>
+        </div>
+        ${inGenre ? `<div class="ranks">
+          <div><b>${row.overall_grossing_rank ? "#" + row.overall_grossing_rank : "—"}</b><span>Grossing · overall</span></div>
+          <div><b>${row.overall_free_rank ? "#" + row.overall_free_rank : "—"}</b><span>Free · overall</span></div>
+          <div><b>${row.overall_paid_rank ? "#" + row.overall_paid_rank : "—"}</b><span>Paid · overall</span></div>
+        </div>` : ""}
+        <p class="why"><a href="${esc(storeUrl(app))}" target="_blank" rel="noopener">Open in ${esc(STORE_NAME[app.store])} ↗</a></p>
+      </div>
+      <div class="md-sec">
+        <h5>Recent reviews</h5>
+        <div id="sheetReviews"><p class="why">Loading…</p></div>
+      </div>
+    </div>
+  </div>`;
+  sheet.classList.add("on");
+  sheet.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+  $(".md-x", sheet).focus({ preventScroll: true });
+
+  $$("[data-shot]", sheet).forEach(b => b.onclick = () => {
+    const u = shots[Number(b.dataset.shot)];
+    $(".mshot", sheet).src = shot(u, 720);
+    $(".mshot", sheet).alt = `${app.name} screenshot ${Number(b.dataset.shot) + 1}`;
+    $(".mwash", sheet).src = shot(u, 300);
+    $$("[data-shot]", sheet).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
+  $("[data-sheet-track]", sheet).onclick = async e => {
+    const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+    try {
+      await setTracked(app, on);
+      row.tracked = on;
+      e.currentTarget.setAttribute("aria-pressed", String(on));
+      e.currentTarget.textContent = on ? "Stop tracking" : "Track this app";
+    } catch (err) { toast(err.message); }
+  };
+  $("[data-sheet-ads]", sheet).onclick = () => { closeSheet(); go("ads"); runAds(app.name, app.country); };
+  $("[data-sheet-kw]", sheet).onsubmit = async e => {
+    e.preventDefault();
+    const term = e.currentTarget.term.value.trim();
+    if (!term) return;
+    try {
+      if (!S.watch.some(w => w.app_id === app.app_id && w.store === app.store && w.country === app.country)) {
+        await setTracked(app, true);
+        row.tracked = true;
+      }
+      const kw = await api("/api/keywords", { method: "POST", body: { store: app.store, country: app.country, term, app_id: app.app_id } });
+      e.currentTarget.reset();
+      toast(`Keyword “${term}” added. Checking its rank…`);
+      const check = await api(`/api/keywords/${kw.id}/check`, { method: "POST" });
+      const rank = check[0]?.rank;
+      toast(rank ? `${app.name} is #${rank} for “${term}”.` : `${app.name} is not in the results for “${term}” yet.`);
+    } catch (err) { toast(err.message); }
+  };
+  loadReviews(app);
+}
+
+async function loadReviews(app) {
+  const box = $("#sheetReviews");
   try {
-    const est = await api(`/api/estimate/${f.get("store")}/${f.get("country")}/${encodeURIComponent(f.get("app_id"))}`);
-    const o = est.observed, m = est.modeled, c = est.confidence;
-    const band = (b, money) => b ? `${money ? b.low.toFixed(2) : b.low} – ${money ? b.mid.toFixed(2) : b.mid} – ${money ? b.high.toFixed(2) : b.high}` : "withheld";
-    out.innerHTML = `<div class="split">
-      <article class="card observed"><h2>Observed</h2>
-        <p><span class="k">chart</span> ${dash(o.chart_kind)} ${o.chart_rank == null ? "" : "#" + esc(o.chart_rank)}</p>
-        <p><span class="k">grossing</span> ${o.grossing_rank == null ? "—" : "#" + esc(o.grossing_rank)}</p>
-        <p><span class="k">rating</span> ${dash(o.rating)} (${dash(o.rating_count)})</p>
-        <p><span class="k">velocity</span> ${o.rating_velocity_per_day == null ? "—" : esc(Number(o.rating_velocity_per_day).toFixed(2)) + "/day"}</p>
-        <p><span class="k">installs</span> ${dash(o.install_bucket)}</p>
-        <p><span class="k">price</span> ${o.price_cents == null ? "—" : esc((o.price_cents / 100).toFixed(2) + " " + (o.currency || ""))}</p>
-        <p><span class="k">iap</span> ${o.has_iap == null ? "unknown" : o.has_iap ? "yes" : "no"}</p>
-      </article>
-      <article class="card modeled"><h2>Modeled</h2>
-        <p><span class="k">downloads / day</span> ${esc(band(m.daily_downloads, false))}</p>
-        <p><span class="k">revenue USD / day</span> ${esc(band(m.daily_revenue_usd, true))}</p>
-        <p><span class="k">basis</span> ${esc(m.revenue_basis)}</p>
-        <p><span class="k">confidence</span> ${esc(c.score)}/${esc(c.max_score)} ${esc(c.label)}</p>
-        <p>${esc(c.explanation)}</p>
-      </article>
-    </div>`;
-  } catch (err) { showError(out, err); }
-});
-$("#ads-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const out = $("#ads-out");
-  out.textContent = "Looking up…";
+    const page = await api(`/api/reviews/${app.store}/${app.country}/${encodeURIComponent(app.app_id)}?limit=5`);
+    if (!box.isConnected) return;
+    const rows = page.reviews || [];
+    box.innerHTML = rows.length ? rows.map(rv => `<div class="review">
+        <span class="stars" aria-label="${rv.rating || 0} stars">${"★".repeat(rv.rating || 0)}${"☆".repeat(5 - (rv.rating || 0))}</span>
+        ${rv.title ? `<b> ${esc(rv.title)}</b>` : ""}
+        <p>${esc(rv.body.length > 260 ? rv.body.slice(0, 260) + "…" : rv.body)}</p>
+      </div>`).join("") : `<p class="why">The store's public review feed returned nothing just now. It is a short, sometimes empty slice; try again later.</p>`;
+  } catch (err) {
+    if (box.isConnected) box.innerHTML = `<p class="why">${esc(err.message)}</p>`;
+  }
+}
+
+function closeSheet() {
+  document.body.style.overflow = "";
+  $("#sheet").classList.remove("on");
+  $("#sheet").setAttribute("aria-hidden", "true");
+}
+
+/* ---------- Tracked ---------- */
+async function loadWatch() {
+  try { S.watch = await api("/api/watchlist"); } catch { S.watch = []; }
+  $("#nTracked").textContent = S.watch.length ? String(S.watch.length) : "";
+}
+
+function deltaHtml(d) {
+  if (!d) return "";
+  return d > 0 ? `<span class="delta up">↑${d}</span>` : `<span class="delta down">↓${-d}</span>`;
+}
+
+async function renderTracked() {
+  await loadWatch();
+  const body = $("#trackedBody");
+  const chips = $("#trackedGenres");
+  if (!S.watch.length) {
+    chips.innerHTML = "";
+    body.innerHTML = `<div class="empty"><h3>Nothing tracked yet</h3>
+      <p>Open Explore, hover an app and press Track, or search for one by name. Tracked apps get a snapshot of rank, ratings and version each time you refresh, so this page can show what moved.</p>
+      <a class="btn" href="#explore" style="text-decoration:none;display:inline-block">Find apps to track</a></div>`;
+    return;
+  }
+  const genreOf = w => w.genre || "Uncategorized";
+  const genres = [...new Set(S.watch.map(genreOf))].sort();
+  if (S.trackedGenre !== "all" && !genres.includes(S.trackedGenre)) S.trackedGenre = "all";
+  chips.innerHTML = [["all", `All · ${S.watch.length}`], ...genres.map(g => [g, `${g} · ${S.watch.filter(w => genreOf(w) === g).length}`])]
+    .map(([g, label]) => `<button class="chip" type="button" data-tgenre="${esc(g)}" aria-pressed="${g === S.trackedGenre}">${esc(label)}</button>`).join("");
+  const last = S.watch.map(w => w.captured_at).filter(Boolean).sort().pop();
+  $("#trackedSub").textContent = last
+    ? `Last snapshot ${ago(last)}. Changes are measured against the snapshot before it.`
+    : "No snapshot yet. Refresh to record ranks, ratings and versions.";
+  const shownGenres = S.trackedGenre === "all" ? genres : [S.trackedGenre];
+  body.innerHTML = shownGenres.map(g => {
+    const apps = S.watch.filter(w => genreOf(w) === g);
+    return `<div class="group"><h3>${esc(g)} <span>${apps.length} app${apps.length === 1 ? "" : "s"}</span></h3><div class="list">${apps.map(w => {
+      const c = w.charts || {};
+      const name = w.name || w.label || w.app_id;
+      const key = `${w.store}|${w.country}|${w.app_id}`;
+      return `<div class="item">
+        ${w.icon_url ? `<img src="${esc(icon(w.icon_url, 96))}" alt="">` : `<span class="ph">${initials(name)}</span>`}
+        <div class="nm"><b>${esc(name)}</b><small>${esc(STORE_NAME[w.store])} · ${esc(w.country.toUpperCase())}${w.version ? " · v" + esc(w.version) : ""}${w.version_changed ? " · new version" : ""}</small></div>
+        <div class="stat"><b>${c["top-grossing"] ? "#" + c["top-grossing"] : "—"}</b>grossing</div>
+        <div class="stat opt"><b>${w.chart_rank ? "#" + w.chart_rank : "—"}${deltaHtml(w.rank_delta)}</b>${esc(w.chart_kind || "chart")}</div>
+        <div class="stat opt" data-rev="${esc(key)}"><b>…</b>revenue/day</div>
+        <div class="acts">
+          <button class="linkish" type="button" data-wopen="${esc(key)}">Details</button>
+          <button class="linkish" type="button" data-wads="${esc(key)}">Ads</button>
+          <button class="linkish" type="button" data-wdel="${esc(key)}">Untrack</button>
+        </div></div>`;
+    }).join("")}</div></div>`;
+  }).join("");
+  fillRevenue(S.watch.filter(w => shownGenres.includes(genreOf(w))));
+}
+
+async function fillRevenue(items) {
+  const queue = items.slice();
+  const worker = async () => {
+    while (queue.length) {
+      const w = queue.shift();
+      const cell = $(`[data-rev="${CSS.escape(`${w.store}|${w.country}|${w.app_id}`)}"]`);
+      try {
+        const est = await api(`/api/estimate/${w.store}/${w.country}/${encodeURIComponent(w.app_id)}`);
+        w.estimate = est;
+        const band = est.modeled.daily_revenue_usd;
+        if (cell) cell.innerHTML = `<b>${band ? money(band.mid) : "—"}</b>${band ? `${money(band.low)}–${money(band.high)}` : "revenue/day"}`;
+      } catch {
+        if (cell) cell.innerHTML = `<b>—</b>revenue/day`;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+function watchByKey(key) {
+  const [store, country, ...rest] = key.split("|");
+  const id = rest.join("|");
+  return S.watch.find(w => w.store === store && w.country === country && w.app_id === id);
+}
+function rowFromWatch(w) {
+  const c = w.charts || {};
+  const est = w.estimate;
+  return {
+    app: { store: w.store, country: w.country, app_id: w.app_id, name: w.name || w.label || w.app_id, developer: w.developer, genre: w.genre, icon_url: w.icon_url },
+    grossing_rank: c["top-grossing"] || null, free_rank: c["top-free"] || null, paid_rank: c["top-paid"] || null,
+    overall_grossing_rank: c["top-grossing"] || null, overall_free_rank: c["top-free"] || null, overall_paid_rank: c["top-paid"] || null,
+    revenue_usd_per_day: est?.modeled.daily_revenue_usd || null,
+    downloads_per_day: est?.modeled.daily_downloads || null,
+    confidence: est?.confidence.score ?? 0, confidence_label: est?.confidence.label || "low",
+    tracked: true
+  };
+}
+
+/* ---------- Keywords ---------- */
+async function renderKeywords() {
+  await loadWatch();
+  const sel = $("#kwApp");
+  sel.innerHTML = S.watch.length
+    ? S.watch.map(w => `<option value="${esc(`${w.store}|${w.country}|${w.app_id}`)}"${w.icon_url ? ` data-icon="${esc(icon(w.icon_url, 64))}"` : ""} data-sub="${esc(STORE_NAME[w.store])} ${esc(w.country.toUpperCase())}">${esc(w.name || w.label || w.app_id)}</option>`).join("")
+    : `<option value="">Track an app first</option>`;
+  const body = $("#kwBody");
+  let kws;
+  try { kws = await api("/api/keywords"); } catch (err) { body.innerHTML = `<p class="warn">${esc(err.message)}</p>`; return; }
+  if (!kws.length) {
+    body.innerHTML = `<div class="empty"><h3>No keywords yet</h3><p>Add a search term and pick a tracked app. Each check records where that app appears in store search, so you can watch it climb or slip.</p></div>`;
+    return;
+  }
+  const nameOf = k => {
+    const w = S.watch.find(w => w.app_id === k.app_id && w.store === k.store && w.country === k.country);
+    return { name: w?.name || w?.label || k.app_id, icon: w?.icon_url };
+  };
+  const terms = [...new Set(kws.map(k => k.term))];
+  body.innerHTML = terms.map(term => {
+    const rows = kws.filter(k => k.term === term);
+    return `<div class="group"><h3>“${esc(term)}” <span>${rows.length} app${rows.length === 1 ? "" : "s"}</span></h3><div class="list">${rows.map(k => {
+      const n = nameOf(k);
+      return `<div class="item" data-kw="${k.id}">
+        ${n.icon ? `<img src="${esc(icon(n.icon, 96))}" alt="">` : `<span class="ph">${initials(n.name)}</span>`}
+        <div class="nm"><b>${esc(n.name)}</b><small>${esc(STORE_NAME[k.store])} · ${esc(k.country.toUpperCase())}</small></div>
+        <div class="stat"><b>${k.latest_rank ? "#" + k.latest_rank : (k.latest_at ? "not found" : "—")}${deltaHtml(k.rank_delta)}</b>search rank</div>
+        <div class="stat opt"><b>${esc(ago(k.latest_at))}</b>last check</div>
+        <div class="stat opt"></div>
+        <div class="acts">
+          <button class="linkish" type="button" data-kcheck="${k.id}">Check now</button>
+          <button class="linkish" type="button" data-khist="${k.id}">History</button>
+          <button class="linkish" type="button" data-kdel="${k.id}">Remove</button>
+        </div></div>`;
+    }).join("")}</div></div>`;
+  }).join("");
+}
+
+function historySvg(points) {
+  const W = 520, H = 84, P = 8;
+  const ranked = points.filter(p => p.rank != null);
+  if (ranked.length < 2) return "";
+  const max = Math.max(...ranked.map(p => p.rank), 10);
+  const x = i => P + (i / (points.length - 1)) * (W - 2 * P);
+  const y = r => P + ((r - 1) / (max - 1 || 1)) * (H - 2 * P);
+  let d = "";
+  points.forEach((p, i) => { if (p.rank != null) d += (d && points[i - 1]?.rank != null ? "L" : "M") + x(i).toFixed(1) + " " + y(p.rank).toFixed(1); });
+  const lastI = points.length - 1, last = points[lastI];
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Rank over time, rank 1 at the top">
+    <line x1="${P}" x2="${W - P}" y1="${y(1)}" y2="${y(1)}" stroke="var(--line)" stroke-dasharray="3 4"/>
+    <path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    ${last.rank != null ? `<circle cx="${x(lastI)}" cy="${y(last.rank)}" r="4" fill="var(--accent)"/>` : ""}
+  </svg>`;
+}
+
+async function toggleHistory(id, item) {
+  const open = item.nextElementSibling?.classList.contains("hist");
+  if (open) { item.nextElementSibling.remove(); return; }
+  const hist = await api(`/api/keywords/${id}/history?limit=60`);
+  const div = document.createElement("div");
+  div.className = "item";
+  div.innerHTML = `<div></div><div class="hist">${historySvg(hist) || ""}<p>${hist.length} check${hist.length === 1 ? "" : "s"}${hist.length ? ` · best #${Math.min(...hist.filter(h => h.rank).map(h => h.rank)) || "—"} · first ${esc(ago(hist[0].captured_at))}` : ""}${hist.filter(h => h.rank).length < 2 ? " · the line appears after two ranked checks" : ""}</p></div>`;
+  item.after(div);
+}
+
+/* ---------- Ads ---------- */
+const EU_UK = new Set(["at","be","bg","hr","cy","cz","dk","ee","fi","fr","de","gr","hu","ie","it","lv","lt","lu","mt","nl","pl","pt","ro","sk","si","es","se","gb"]);
+
+function renderAdsChrome() {
+  const sel = $("#adRegion");
+  if (!sel.options.length) {
+    sel.innerHTML = COUNTRIES.map(([c, label]) => `<option value="${c}" data-flag="${c}" data-sub="${EU_UK.has(c) ? "Ad creatives" : "Links only"}">${esc(label)}</option>`).join("");
+    sel.value = S.country;
+  }
+  $("#adApps").innerHTML = S.watch.map(w => `<button class="appchip" type="button" data-adapp="${esc(w.name || w.label || w.app_id)}">
+    ${w.icon_url ? `<img src="${esc(icon(w.icon_url, 64))}" alt="">` : ""}${esc(w.name || w.label || w.app_id)}</button>`).join("");
+}
+
+async function runAds(query, region) {
+  renderAdsChrome();
+  $("#adQ").value = query;
+  if (region) $("#adRegion").value = region;
+  const r = $("#adRegion").value;
+  const body = $("#adBody");
+  body.innerHTML = `<p class="sub">Looking up “${esc(query)}”…</p>`;
   try {
-    const report = await api(`/api/ads?q=${encodeURIComponent(f.get("q"))}&country=${f.get("country")}`);
-    const count = report.active_creative_count == null ? "—" : (report.active_creative_count_is_lower_bound ? "at least " : "") + report.active_creative_count;
-    out.innerHTML = `<div class="card"><p><span class="k">status</span> ${esc(report.meta_api_status)}</p>
-      <p><span class="k">active creatives</span> ${esc(count)}</p>
-      ${report.lookup_urls.map((l) => `<p><a href="${esc(l.url)}">${esc(l.name)}</a></p>`).join("")}
-      ${report.notes.map((n) => `<p class="status">${esc(n)}</p>`).join("")}
-      ${report.error ? `<p class="error">${esc(report.error)}</p>` : ""}
-    </div>`;
-  } catch (err) { showError(out, err); }
+    const rep = await api("/api/ads?" + new URLSearchParams({ q: query, country: r }));
+    const status = {
+      ok: `${rep.active_creative_count ?? 0}${rep.active_creative_count_is_lower_bound ? "+" : ""} active ads`,
+      token_missing: "Links only",
+      outside_eu_uk: "Links only",
+      rate_limited: "Meta rate limit",
+      error: "Meta lookup failed"
+    }[rep.meta_api_status] || rep.meta_api_status;
+    const explain = {
+      ok: `Commercial ads on Meta that reached ${esc(rep.country)}. Counts are observed rows, not spend.`,
+      token_missing: `No <code>META_AD_LIBRARY_TOKEN</code> was set when the server started, so Meta was not queried. Restart <code>app-intel serve</code> with the token to list creatives here.`,
+      outside_eu_uk: `Meta only lists commercial ads that ran in the EU or the UK. Pick one of those regions to see creatives, or open the public library below.`,
+      rate_limited: esc(rep.error || ""),
+      error: esc(rep.error || "")
+    }[rep.meta_api_status] || "";
+    body.innerHTML = `
+      <div class="adhead"><b>${esc(status)}</b><span class="sub" style="margin:0">for “${esc(rep.query)}” in ${esc(rep.country)}</span></div>
+      <p class="sub" style="margin-top:0">${explain}</p>
+      ${rep.sample.length ? `<div class="creatives">${rep.sample.map(a => `<div class="creative">
+          <span class="who">${esc(a.page_name || "Unknown page")}</span>
+          ${a.title ? `<b>${esc(a.title)}</b>` : ""}
+          <span class="body">${esc(a.body || "No ad text returned.")}</span>
+          <div class="foot"><span>${esc([a.platforms.join(", "), a.started ? "since " + a.started.slice(0, 10) : ""].filter(Boolean).join(" · "))}</span><a href="${esc(a.url)}" target="_blank" rel="noopener">View ad ↗</a></div>
+        </div>`).join("")}</div>` : ""}
+      <div class="outlinks">${rep.lookup_urls.map(l => `<a class="btn ghost small" style="text-decoration:none" href="${esc(l.url)}" target="_blank" rel="noopener">Open ${esc(l.name)} ↗</a>`).join("")}</div>`;
+  } catch (err) {
+    body.innerHTML = `<p class="warn">${esc(err.message)}</p>`;
+  }
+}
+
+/* ---------- Dropdown ----------
+   A styled menu over a native <select>. The select stays the source of truth:
+   code reads and sets select.value as before, and picking an item fires its change event. */
+const SELECT_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+const CHEVRON = `<svg class="dd-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
+const TICK = `<svg class="dd-tick" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
+function flagOf(cc) {
+  return /^[a-z]{2}$/i.test(cc || "") ? String.fromCodePoint(...[...cc.toUpperCase()].map(ch => 0x1f1e6 + ch.charCodeAt(0) - 65)) : "";
+}
+function optionHtml(o) {
+  const mark = o.dataset.icon ? `<img class="dd-ico" src="${esc(o.dataset.icon)}" alt="">`
+    : o.dataset.flag ? `<span class="dd-flag" aria-hidden="true">${flagOf(o.dataset.flag)}</span>` : "";
+  return `${mark}<span class="dd-text">${esc(o.textContent)}</span>${o.dataset.sub ? `<span class="dd-sub">${esc(o.dataset.sub)}</span>` : ""}`;
+}
+let ddSeq = 0;
+function dropdown(sel) {
+  const id = "dd" + ++ddSeq;
+  const name = sel.getAttribute("aria-label") || "";
+  const wrap = document.createElement("div");
+  wrap.className = "dd";
+  wrap.style.cssText = sel.style.cssText;
+  sel.style.cssText = "";
+  sel.tabIndex = -1;
+  sel.setAttribute("aria-hidden", "true");
+  sel.replaceWith(wrap);
+  wrap.innerHTML = `<button type="button" class="dd-btn ${esc(sel.className)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"><span class="dd-label"></span>${CHEVRON}</button>
+    <div class="dd-menu" id="${id}" role="listbox" tabindex="-1" aria-label="${esc(name)}"><div class="dd-list"></div></div>`;
+  wrap.prepend(sel);
+  const btn = $(".dd-btn", wrap), menu = $(".dd-menu", wrap), list = $(".dd-list", wrap);
+  let find = null, active = -1;
+  const isOpen = () => wrap.classList.contains("open");
+  const shown = () => $$(".dd-opt", list).filter(el => !el.hidden);
+
+  function paint() {
+    const o = sel.selectedOptions[0];
+    $(".dd-label", btn).innerHTML = o ? optionHtml(o) : "";
+    btn.setAttribute("aria-label", `${name}: ${o ? o.textContent : "none"}`);
+  }
+  function build() {
+    const many = sel.options.length > 8;
+    if (many && !find) {
+      menu.insertAdjacentHTML("afterbegin", `<input class="dd-find" type="text" placeholder="Search" autocomplete="off" aria-label="Filter ${esc(name)}" aria-controls="${id}">`);
+      find = $(".dd-find", menu);
+      find.addEventListener("input", filter);
+    }
+    if (!many && find) { find.remove(); find = null; }
+    list.innerHTML = [...sel.options].map((o, i) =>
+      `<div class="dd-opt" role="option" id="${id}-${i}" data-i="${i}" aria-selected="${o.selected}">${optionHtml(o)}${TICK}</div>`).join("");
+  }
+  function setActive(el, scroll = true) {
+    $$(".dd-opt.active", list).forEach(x => x.classList.remove("active"));
+    active = el ? Number(el.dataset.i) : -1;
+    const owner = find || menu;
+    if (!el) { owner.removeAttribute("aria-activedescendant"); return; }
+    el.classList.add("active");
+    owner.setAttribute("aria-activedescendant", el.id);
+    if (scroll) el.scrollIntoView({ block: "nearest" });
+  }
+  function filter() {
+    const q = find.value.trim().toLowerCase();
+    $$(".dd-opt", list).forEach(el => { el.hidden = !!q && !el.textContent.toLowerCase().includes(q); });
+    $(".dd-empty", list)?.remove();
+    const vis = shown();
+    if (!vis.length) list.insertAdjacentHTML("beforeend", `<div class="dd-empty">No match</div>`);
+    setActive(vis[0] || null);
+  }
+  function open() {
+    if (isOpen() || !sel.options.length) return;
+    $$(".dd.open").forEach(d => d.ddClose());
+    build();
+    wrap.classList.remove("up", "right");
+    wrap.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect();
+    if (r.bottom + menu.offsetHeight + 8 > innerHeight && r.top - menu.offsetHeight - 8 > 0) wrap.classList.add("up");
+    if (r.left + menu.offsetWidth + 8 > innerWidth) wrap.classList.add("right");
+    setActive($(`.dd-opt[data-i="${sel.selectedIndex}"]`, list) || shown()[0] || null);
+    (find || menu).focus({ preventScroll: true });
+  }
+  function close(refocus) {
+    if (!isOpen()) return;
+    wrap.classList.remove("open");
+    btn.setAttribute("aria-expanded", "false");
+    if (find) find.value = "";
+    if (refocus) btn.focus({ preventScroll: true });
+  }
+  function choose(i) {
+    const changed = sel.selectedIndex !== i;
+    sel.selectedIndex = i;
+    paint();
+    close(true);
+    if (changed) sel.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function move(step) {
+    const vis = shown();
+    if (!vis.length) return;
+    const at = vis.findIndex(el => Number(el.dataset.i) === active);
+    setActive(vis[Math.max(0, Math.min(vis.length - 1, at + step))]);
+  }
+  wrap.ddClose = () => close(false);
+
+  btn.addEventListener("click", () => (isOpen() ? close(true) : open()));
+  btn.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
+  });
+  menu.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+    else if (e.key === "Enter") { e.preventDefault(); if (active >= 0) choose(active); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === "Tab") close(false);
+    else if (!find && e.key.length === 1) {
+      const k = e.key.toLowerCase();
+      const vis = shown();
+      const at = vis.findIndex(el => Number(el.dataset.i) === active);
+      const next = [...vis.slice(at + 1), ...vis.slice(0, at + 1)]
+        .find(el => $(".dd-text", el).textContent.trim().toLowerCase().startsWith(k));
+      if (next) setActive(next);
+    }
+  });
+  list.addEventListener("pointermove", e => {
+    const el = e.target.closest(".dd-opt");
+    if (el && Number(el.dataset.i) !== active) setActive(el, false);
+  });
+  list.addEventListener("click", e => {
+    const el = e.target.closest(".dd-opt");
+    if (el) choose(Number(el.dataset.i));
+  });
+  document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) close(false); });
+  new MutationObserver(() => { paint(); if (isOpen()) build(); }).observe(sel, { childList: true, subtree: true, characterData: true });
+  Object.defineProperty(sel, "value", {
+    configurable: true,
+    get() { return SELECT_VALUE.get.call(this); },
+    set(v) { SELECT_VALUE.set.call(this, v); paint(); }
+  });
+  paint();
+}
+
+/* ---------- Trends ---------- */
+const MODELS = [
+  ["", "All of Whop"], ["software", "Software"], ["education", "Education"], ["services", "Services"],
+  ["platform", "Platform"], ["ecommerce", "Ecommerce"], ["events", "Events"], ["brick_and_mortar", "Brick & mortar"]
+];
+const WINDOW_NAME = { "7d": "7 days", "30d": "30 days", "90d": "90 days" };
+// Rows under this revenue swing wildly from one window to the next; they stay out of "trending".
+const TREND_FLOOR = { "7d": 10000, "30d": 25000, "90d": 75000 };
+const T = { window: "30d", model: "software", sort: "revenue", dir: -1, models: null, list: null, shown: 50, pick: null, term: "", seq: 0, appSeq: 0 };
+
+/* The arrow carries the sign, so the number is shown without one.
+   `compact` rounds from 10% up, for tiles too narrow for a decimal. */
+function pct(g, compact) {
+  if (g == null) return `<i>new</i>`;
+  const a = Math.abs(g);
+  const n = a >= (compact ? 10 : 100) ? Math.round(a).toLocaleString() : a.toFixed(1);
+  return `<i class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "▲" : "▼"} ${n}%</i>`;
+}
+function growthOf(rows) {
+  const now = rows.reduce((a, r) => a + r.revenue_usd, 0);
+  const prev = rows.reduce((a, r) => a + (r.prev_revenue_usd || 0), 0);
+  return { now, growth: prev > 0 ? (now / prev - 1) * 100 : null, sellers: rows.reduce((a, r) => a + (r.businesses || 0), 0) };
+}
+
+async function loadTrends() {
+  const seq = ++T.seq;
+  $("#tWarn").hidden = true;
+  $$("[data-tw]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tw === T.window)));
+  $("#tChips").innerHTML = `<p class="tload">Reading Whop's trends…</p>`;
+  try {
+    const [models, list] = await Promise.all([
+      api(`/api/whop/trends?breakdown=business_type&window=${T.window}&sort=revenue&limit=20`),
+      api(`/api/whop/trends?breakdown=industry_type&window=${T.window}&sort=revenue&limit=2000${T.model ? "&business_type=" + T.model : ""}`)
+    ]);
+    if (seq !== T.seq) return;
+    T.models = models.trends;
+    T.list = list.trends;
+    T.asOf = list.data_as_of;
+    renderTrends();
+  } catch (err) {
+    if (seq !== T.seq) return;
+    $("#tChips").innerHTML = "";
+    $("#tWarn").textContent = "Whop trends did not load: " + err.message;
+    $("#tWarn").hidden = false;
+  }
+}
+
+function renderTrends() {
+  const win = WINDOW_NAME[T.window];
+  const total = growthOf(T.models);
+  const cards = MODELS.map(([id, label]) => {
+    const row = id ? T.models.find(m => m.id === id) : null;
+    const g = id ? (row ? { now: row.revenue_usd, growth: row.growth_pct } : null) : total;
+    return `<button class="model" type="button" data-tm="${id}" aria-pressed="${id === T.model}">
+      <span>${esc(label)}</span><b>${g ? money(g.now) : "—"}</b>${g ? pct(g.growth) : "<i>no figure</i>"}</button>`;
+  });
+  $("#tModels").innerHTML = cards.join("");
+  const label = MODELS.find(m => m[0] === T.model)[1];
+  const here = T.model ? T.models.find(m => m.id === T.model) : null;
+  const g = here ? { now: here.revenue_usd, growth: here.growth_pct, sellers: here.businesses } : total;
+  const dir = g.growth == null ? "" : g.growth >= 0 ? `is up ${Math.abs(g.growth).toFixed(1)}%` : `is down ${Math.abs(g.growth).toFixed(1)}%`;
+  $("#tHead").innerHTML = `${esc(T.model ? label : "Whop")} ${dir ? `<span class="dim">${dir} in ${win}.</span>` : ""}`;
+  $("#tLede").innerHTML = `<b>${money(g.now)}</b> in gross revenue across ${count(g.sellers)} Whop businesses over the last ${win}. Pick an industry to see which apps already serve it, and whether they earn.`;
+  renderChips();
+  renderMap();
+  renderTable();
+  if (T.pick && !T.list.some(r => r.id === T.pick.id)) { T.pick = null; $("#tApps").hidden = true; }
+}
+
+function renderChips() {
+  const floor = TREND_FLOOR[T.window];
+  const rising = T.list.filter(r => r.growth_pct != null && r.revenue_usd >= floor).sort((a, b) => b.growth_pct - a.growth_pct).slice(0, 40);
+  $("#tChipNote").textContent = `Fastest growing over ${WINDOW_NAME[T.window]}, among industries above ${money(floor)}.`;
+  if (!rising.length) { $("#tChips").innerHTML = `<p class="tload" style="animation:none">No industry here is large enough to rank by growth.</p>`; return; }
+  const chip = r => `<button class="tchip" type="button" data-ti="${esc(r.id)}" aria-pressed="${T.pick?.id === r.id}">${esc(r.name)} ${pct(r.growth_pct)}</button>`;
+  const half = Math.ceil(rising.length / 2);
+  const row = (items, cls) => `<div class="mrow ${cls}">${items.map(chip).join("")}${items.map(chip).join("")}</div>`;
+  $("#tChips").innerHTML = row(rising.slice(0, half), "a") + row(rising.slice(half), "b");
+}
+
+/* Squarified treemap: rows of tiles kept as close to square as the space allows. */
+function squarify(items, W, H) {
+  const out = [];
+  let x = 0, y = 0, w = W, h = H, rest = items.slice();
+  const worst = (row, side) => {
+    const s = row.reduce((a, o) => a + o.a, 0);
+    const mx = Math.max(...row.map(o => o.a)), mn = Math.min(...row.map(o => o.a));
+    return Math.max(side * side * mx / (s * s), (s * s) / (side * side * mn));
+  };
+  while (rest.length) {
+    const side = Math.min(w, h);
+    let n = 1;
+    while (n < rest.length && worst(rest.slice(0, n + 1), side) <= worst(rest.slice(0, n), side)) n++;
+    const row = rest.slice(0, n), s = row.reduce((a, o) => a + o.a, 0);
+    if (w >= h) {
+      const cw = s / h; let cy = y;
+      row.forEach(o => { out.push({ ...o, x, y: cy, w: cw, h: o.a / cw }); cy += o.a / cw; });
+      x += cw; w -= cw;
+    } else {
+      const rh = s / w; let cx = x;
+      row.forEach(o => { out.push({ ...o, x: cx, y, w: o.a / rh, h: rh }); cx += o.a / rh; });
+      y += rh; h -= rh;
+    }
+    rest = rest.slice(n);
+  }
+  return out;
+}
+function tileColor(g) {
+  if (g == null) return { bg: "var(--paper-3)", dark: false };
+  const p = Math.round(Math.min(Math.abs(g), 150) / 150 * 70 + 12);
+  return { bg: `color-mix(in oklab, ${g >= 0 ? "var(--up)" : "var(--down)"} ${p}%, var(--paper))`, dark: p > 48 };
+}
+/* Fit a tile's label to its box: the box is 3px border + 7px/8px padding on
+   each side. Meta lines (growth, revenue) come first when room is short,
+   the name gets the lines left and is clamped with an ellipsis. */
+function tileLabel(t) {
+  const cw = t.w - 22, ch = t.h - 20;
+  const small = cw < 84;
+  const NAME = small ? 14 : 15, META = 16;
+  if (cw < 30 || ch < 12) return "";
+  if (ch < NAME + META || cw < 58) return `<span class="only">${pct(t.r.growth_pct, true)}</span>`;
+  const meta = ch >= NAME + 2 * META ? 2 : 1;
+  const lines = Math.max(1, Math.min(4, Math.floor((ch - meta * META) / NAME)));
+  return `<b class="${small ? "sm" : ""}" style="-webkit-line-clamp:${lines}">${esc(t.r.name)}</b>${pct(t.r.growth_pct)}${meta === 2 ? `<i>${money(t.r.revenue_usd)}</i>` : ""}`;
+}
+function renderMap() {
+  const box = $("#tMap");
+  const W = box.clientWidth || 1000, H = box.clientHeight || 440;
+  // About one tile per 12,000 px², so a phone shows a dozen readable tiles
+  // instead of three dozen blank ones; the table below lists the rest.
+  const n = Math.max(12, Math.min(36, Math.round(W * H / 12000)));
+  const top = T.list.slice().sort((a, b) => b.revenue_usd - a.revenue_usd).slice(0, n).filter(r => r.revenue_usd > 0);
+  const sum = top.reduce((a, r) => a + r.revenue_usd, 0);
+  if (!sum) { box.innerHTML = ""; return; }
+  box.innerHTML = squarify(top.map(r => ({ r, a: r.revenue_usd / sum * W * H })), W, H).map(t => {
+    const c = tileColor(t.r.growth_pct);
+    return `<button class="tile2${c.dark ? " dark" : ""}" type="button" data-ti="${esc(t.r.id)}" aria-pressed="${T.pick?.id === t.r.id}"
+      style="left:${t.x / W * 100}%;top:${t.y / H * 100}%;width:${t.w / W * 100}%;height:${t.h / H * 100}%;background:${c.bg}"
+      title="${esc(t.r.name)} · ${money(t.r.revenue_usd)}">${tileLabel(t)}</button>`;
+  }).join("");
+}
+
+const COLUMN_KEY = {
+  name: r => r.name, revenue: r => r.revenue_usd, growth: r => r.growth_pct, businesses: r => r.businesses,
+  new_businesses: r => r.new_businesses, customers: r => r.customers,
+  revenue_per_business: r => r.revenue_per_business_usd, whop_index: r => r.whop_index
+};
+function sortedIndustries() {
+  const key = COLUMN_KEY[T.sort];
+  // Growth and per-seller averages from tiny rows are noise, so those sorts keep the trending floor.
+  const floor = T.sort === "growth" || T.sort === "revenue_per_business" ? TREND_FLOOR[T.window] : 0;
+  const cmp = T.sort === "name" ? (a, b) => key(a).localeCompare(key(b)) : (a, b) => key(a) - key(b);
+  return T.list.filter(r => key(r) != null && r.revenue_usd >= floor).sort((a, b) => T.dir * cmp(a, b));
+}
+/* Column headers sort; a second click on the same column reverses it. */
+function renderHeads() {
+  $$("#tHeads th[data-col]").forEach(th => {
+    const on = th.dataset.col === T.sort;
+    if (!th.querySelector("button")) th.innerHTML = `<button type="button" data-ts="${th.dataset.col}">${th.textContent}<span class="arr" aria-hidden="true"></span></button>`;
+    th.setAttribute("aria-sort", on ? (T.dir > 0 ? "ascending" : "descending") : "none");
+    th.querySelector(".arr").textContent = on ? (T.dir > 0 ? "↑" : "↓") : "";
+  });
+  $$(".tsec .pill[data-ts]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ts === T.sort && T.dir < 0)));
+}
+function renderTable() {
+  renderHeads();
+  const rows = sortedIndustries();
+  const shown = rows.slice(0, T.shown);
+  $("#tCount").textContent = `${rows.length.toLocaleString()} industries`;
+  $("#tRows").innerHTML = shown.map((r, i) => {
+    const id = esc(r.id);
+    // Only the name cell takes focus; the others are the same target for the pointer.
+    const cell = (v, opt, main) => `<td${opt ? ' class="opt"' : ""}><button type="button" data-ti="${id}"${main ? "" : ' tabindex="-1"'}>${v}</button></td>`;
+    return `<tr data-row="${id}" aria-current="${T.pick?.id === r.id}">${cell(i + 1)}${cell(esc(r.name), false, true)}${cell(money(r.revenue_usd))}${cell(pct(r.growth_pct))}${cell(r.businesses != null ? count(r.businesses) : "—", true)}${cell(r.new_businesses != null ? count(r.new_businesses) : "—", true)}${cell(r.customers != null ? count(r.customers) : "—", true)}${cell(money(r.revenue_per_business_usd), true)}${cell(r.whop_index ?? "—", true)}</tr>`;
+  }).join("");
+  $("#tMoreBox").hidden = shown.length >= rows.length;
+}
+
+function pickIndustry(id) {
+  const r = T.list.find(x => x.id === id);
+  if (!r) return;
+  T.pick = r;
+  T.term = r.name;
+  $$("[data-ti]").forEach(b => { if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(b.dataset.ti === id)); });
+  $$("#tRows tr").forEach(tr => tr.setAttribute("aria-current", String(tr.dataset.row === id)));
+  const box = $("#tApps");
+  const win = WINDOW_NAME[T.window];
+  box.hidden = false;
+  box.innerHTML = `<p class="kick">${esc(MODELS.find(m => m[0] === T.model)[1])} · last ${win}</p>
+    <h3>${esc(r.name)}</h3>
+    <div class="wstats">
+      <div><b>${money(r.revenue_usd)}</b><span>Revenue, ${win}</span></div>
+      <div><b>${r.growth_pct == null ? "new" : (r.growth_pct >= 0 ? "+" : "") + r.growth_pct.toFixed(1) + "%"}</b><span>vs the ${win} before</span></div>
+      <div><b>${r.businesses != null ? count(r.businesses) : "—"}</b><span>Sellers on Whop</span></div>
+      <div><b>${r.new_businesses != null ? count(r.new_businesses) : "—"}</b><span>New sellers</span></div>
+      <div><b>${r.customers != null ? count(r.customers) : "—"}</b><span>Customers</span></div>
+      <div><b>${money(r.revenue_per_business_usd)}</b><span>Per seller</span></div>
+      <div><b>${r.whop_index ?? "—"}</b><span>Whop index</span></div>
+    </div>
+    <h5 style="margin:0 0 10px">Apps for it on ${esc(STORE_NAME[S.store])} · ${esc(S.country.toUpperCase())}</h5>
+    <form class="tterm" id="tTerm">
+      <input class="field" name="term" value="${esc(T.term)}" maxlength="80" aria-label="Store search term">
+      <button class="btn small" type="submit">Search the store</button>
+    </form>
+    <div id="tAppBody"></div>`;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  loadTrendApps();
+}
+
+async function loadTrendApps() {
+  if (!T.pick) return;
+  const seq = ++T.appSeq;
+  const body = $("#tAppBody");
+  if (!body) return;
+  body.innerHTML = `<p class="tload">Searching ${esc(STORE_NAME[S.store])} for “${esc(T.term)}” and placing the results on every genre's charts. The first search for a store and country reads all the charts, which can take up to a minute.</p>`;
+  try {
+    const m = await api(`/api/trend-apps?store=${S.store}&country=${S.country}&limit=12&term=${encodeURIComponent(T.term)}`);
+    if (seq !== T.appSeq) return;
+    body.innerHTML = trendAppsHtml(m);
+  } catch (err) {
+    if (seq !== T.appSeq) return;
+    body.innerHTML = `<p class="warn" style="margin:0">The store search failed: ${esc(err.message)}</p>`;
+  }
+}
+
+function trendAppsHtml(m) {
+  if (!m || !m.found) return `<p class="verdict">The store returned no apps for “${esc(T.term)}”. Try a shorter term.</p>`;
+  const under = m.apps.find(a => a.revenue_under_usd_per_day)?.revenue_under_usd_per_day;
+  const verdict = m.earning
+    ? `<b>${m.earning} of ${m.found}</b> apps found rank on a top grossing chart${m.on_overall_top_grossing ? `, and <b>${m.on_overall_top_grossing}</b> make the overall top 100, modeled at about <b>${money(m.modeled_revenue_usd_per_day)} a day</b> together` : `; none makes the overall top 100${under ? `, so each earns under ${money(under)} a day` : ""}`}. People already pay for apps here.`
+    : `<b>None of ${m.found}</b> apps found ranks on a top grossing chart. Either no app earns here yet, or this demand is not shaped like an app.`;
+  const card = a => {
+    const href = a.store_url || storeUrl({ store: S.store, country: S.country, app_id: a.app_id });
+    const facts = [];
+    if (a.genre_grossing_rank) facts.push(`<span class="fact k">#${a.genre_grossing_rank} grossing${a.genre ? " · " + esc((GENRES.find(g => g[0] === a.genre) || [0, a.genre])[1]) : ""}</span>`);
+    if (a.revenue_usd_per_day) facts.push(`<span class="fact">${money(a.revenue_usd_per_day)}/day, est.</span>`);
+    else if (a.genre_grossing_rank && a.revenue_under_usd_per_day) facts.push(`<span class="fact">&lt; ${money(a.revenue_under_usd_per_day)}/day</span>`);
+    if (a.earn_ratio) facts.push(`<span class="fact a" data-tip="Download rank ÷ revenue rank inside its genre. Above 1× it earns more than its downloads suggest.">${a.earn_ratio_is_floor ? "≥" : ""}${a.earn_ratio >= 10 ? Math.round(a.earn_ratio) : a.earn_ratio}×</span>`);
+    if (a.rating) facts.push(`<span class="fact">★ ${a.rating.toFixed(1)}${a.rating_count ? " · " + count(a.rating_count) : ""}</span>`);
+    if (!a.genre_grossing_rank) facts.push(`<span class="fact">Not on a grossing chart</span>`);
+    return `<a class="acard${a.genre_grossing_rank ? "" : " off"}" href="${esc(href)}" target="_blank" rel="noopener">
+      ${a.icon_url ? `<img src="${esc(icon(a.icon_url, 128))}" alt="" loading="lazy">` : `<span class="noicon">${initials(a.name)}</span>`}
+      <span class="nm"><b>${esc(a.name)}</b><small>${esc(a.developer || a.genre || "")}</small></span>
+      <span class="facts">${facts.join("")}</span></a>`;
+  };
+  return `<p class="verdict">${verdict}</p><div class="agrid">${m.apps.map(card).join("")}</div>
+    <div class="acts" style="justify-content:flex-start;margin-top:16px"><a class="btn" href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a></div>`;
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tw], [data-tm], [data-ts], [data-ti], [data-tmore]");
+  if (!t || !t.closest("#v-trends")) return;
+  if (t.dataset.tw) { if (T.window !== t.dataset.tw) { T.window = t.dataset.tw; T.shown = 50; loadTrends(); } return; }
+  if (t.dataset.tm !== undefined) { if (T.model !== t.dataset.tm) { T.model = t.dataset.tm; T.shown = 50; T.pick = null; $("#tApps").hidden = true; loadTrends(); } return; }
+  if (t.dataset.ts) {
+    const col = t.dataset.ts;
+    // A header click on the current column flips it; anything else starts high to low (A to Z for names).
+    T.dir = t.closest("th") && col === T.sort ? -T.dir : col === "name" ? 1 : -1;
+    T.sort = col; T.shown = 50; renderTable(); return;
+  }
+  if (t.dataset.ti) { pickIndustry(t.dataset.ti); return; }
+  if (t.hasAttribute("data-tmore")) { T.shown += 50; renderTable(); }
 });
-api("/api/health").then((h) => { $("#health").textContent = h.name + " " + h.version; }).catch(() => { $("#health").textContent = "api unreachable"; });
+document.addEventListener("submit", e => {
+  if (e.target.id !== "tTerm") return;
+  e.preventDefault();
+  const term = new FormData(e.target).get("term").trim();
+  if (term) { T.term = term; loadTrendApps(); }
+});
+let mapTimer;
+window.addEventListener("resize", () => { clearTimeout(mapTimer); mapTimer = setTimeout(() => { if (T.list && !$("#v-trends").hidden) renderMap(); }, 150); });
+
+/* ---------- Routing and events ---------- */
+function currentView() { return (location.hash.slice(1) || "explore").split("?")[0]; }
+function go(view) { if (location.hash !== "#" + view) location.hash = view; else route(); }
+function route() {
+  const view = (location.hash.slice(1) || "explore").split("?")[0];
+  const known = ["explore", "trends", "tracked", "keywords", "ads"].includes(view) ? view : "explore";
+  closeSheet();
+  $$(".view").forEach(v => { v.hidden = v.id !== "v-" + known; });
+  $$("nav a").forEach(a => { if (a.dataset.view === known) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  if (known === "explore" && !S.report) loadExplore();
+  if (known === "trends") { if (T.list) renderTrends(); else loadTrends(); }
+  if (known === "tracked") renderTracked();
+  if (known === "keywords") renderKeywords();
+  if (known === "ads") loadWatch().then(renderAdsChrome);
+  window.scrollTo({ top: 0 });
+}
+
+$("#country").innerHTML = COUNTRIES.map(([c, label]) => `<option value="${c}" data-flag="${c}">${esc(label)}</option>`).join("");
+$$("select.country, select.field").forEach(dropdown);
+
+document.addEventListener("click", async e => {
+  if (e.target.closest("a")) return;
+  const t = e.target.closest("button, [data-close], [data-open]");
+  if (!t) return;
+  if (t.dataset.store && t.dataset.store !== S.store) {
+    S.store = t.dataset.store; save(); S.report = null; $("#results").hidden = true;
+    // On Trends the store only changes the apps section, so stay there.
+    if (currentView() === "trends") { renderChrome(); loadTrendApps(); return; }
+    go("explore"); loadExplore(); return;
+  }
+  if (t.dataset.genre) { S.genre = t.dataset.genre; save(); loadExplore(); return; }
+  if (t.dataset.sort) { S.sort = t.dataset.sort; S.shown = PAGE; save(); renderChrome(); renderGrid(); return; }
+  if (t.id === "more") { S.shown += PAGE; renderGrid(); return; }
+  if (t.dataset.open) { const row = findRow(t.dataset.open); if (row) openSheet(row); return; }
+  if (t.dataset.track) {
+    const row = findRow(t.dataset.track);
+    if (!row) return;
+    t.disabled = true;
+    try { await setTracked(row.app, !row.tracked); } catch (err) { toast(err.message); }
+    t.disabled = false;
+    return;
+  }
+  if (t.dataset.sopen) {
+    const a = S.searchApps.find(x => x.app_id === t.dataset.sopen);
+    const row = findRow(a.app_id) || { app: a, tracked: S.watch.some(w => w.app_id === a.app_id && w.store === a.store) };
+    openSheet(row);
+    return;
+  }
+  if (t.dataset.strack) {
+    const a = S.searchApps.find(x => x.app_id === t.dataset.strack);
+    t.disabled = true;
+    try { await setTracked(a, true); t.textContent = "Tracked"; } catch (err) { toast(err.message); t.disabled = false; }
+    return;
+  }
+  if (t.hasAttribute("data-close")) { closeSheet(); return; }
+  if (t.dataset.tgenre) { S.trackedGenre = t.dataset.tgenre; renderTracked(); return; }
+  if (t.dataset.wopen) { const w = watchByKey(t.dataset.wopen); if (w) openSheet(rowFromWatch(w)); return; }
+  if (t.dataset.wads) { const w = watchByKey(t.dataset.wads); if (w) { go("ads"); runAds(w.name || w.label || w.app_id, w.country); } return; }
+  if (t.dataset.wdel) {
+    const w = watchByKey(t.dataset.wdel);
+    if (!w) return;
+    try { await setTracked({ store: w.store, country: w.country, app_id: w.app_id, name: w.name || w.app_id }, false); renderTracked(); } catch (err) { toast(err.message); }
+    return;
+  }
+  if (t.id === "snap") {
+    t.disabled = true; t.textContent = "Refreshing…";
+    try {
+      const rep = await api("/api/snapshot", { method: "POST" });
+      toast(`Snapshot: ${rep.apps_ok} apps, ${rep.keywords_ok} keywords, ${rep.charts_fetched} charts${rep.errors.length ? ` · ${rep.errors.length} failed` : ""}.`);
+    } catch (err) { toast(err.message); }
+    t.disabled = false; t.textContent = "Refresh snapshots";
+    renderTracked();
+    return;
+  }
+  if (t.dataset.kcheck) {
+    t.disabled = true; t.textContent = "Checking…";
+    try { await api(`/api/keywords/${t.dataset.kcheck}/check`, { method: "POST" }); } catch (err) { toast(err.message); }
+    renderKeywords();
+    return;
+  }
+  if (t.dataset.khist) { try { await toggleHistory(t.dataset.khist, t.closest(".item")); } catch (err) { toast(err.message); } return; }
+  if (t.dataset.kdel) { try { await api(`/api/keywords/${t.dataset.kdel}`, { method: "DELETE" }); renderKeywords(); } catch (err) { toast(err.message); } return; }
+  if (t.id === "checkAll") {
+    t.disabled = true;
+    try {
+      const kws = await api("/api/keywords");
+      for (const [i, k] of kws.entries()) {
+        t.textContent = `Checking ${i + 1}/${kws.length}…`;
+        try { await api(`/api/keywords/${k.id}/check`, { method: "POST" }); } catch (err) { toast(err.message); }
+      }
+    } catch (err) { toast(err.message); }
+    t.disabled = false; t.textContent = "Check all";
+    renderKeywords();
+    return;
+  }
+  if (t.dataset.adapp) { runAds(t.dataset.adapp); return; }
+});
+
+$("#sheet").addEventListener("click", e => { if (e.target === e.currentTarget) closeSheet(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeSheet(); return; }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".tile[data-open]")) {
+    e.preventDefault();
+    const row = findRow(e.target.dataset.open);
+    if (row) openSheet(row);
+  }
+});
+$("#country").addEventListener("change", e => {
+  S.country = e.target.value; save(); $("#results").hidden = true; S.report = null;
+  if (currentView() === "trends") { loadTrendApps(); return; }
+  go("explore"); loadExplore();
+});
+$("#searchForm").addEventListener("submit", e => { e.preventDefault(); const term = $("#q").value.trim(); if (term) doSearch(term); else $("#results").hidden = true; });
+$("#kwForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const term = $("#kwTerm").value.trim();
+  const key = $("#kwApp").value;
+  if (!term || !key) { toast("Track an app first, then add keywords for it."); return; }
+  const [store, country, ...rest] = key.split("|");
+  try {
+    const kw = await api("/api/keywords", { method: "POST", body: { store, country, term, app_id: rest.join("|") } });
+    $("#kwTerm").value = "";
+    await api(`/api/keywords/${kw.id}/check`, { method: "POST" }).catch(err => toast(err.message));
+    renderKeywords();
+  } catch (err) { toast(err.message); }
+});
+$("#adForm").addEventListener("submit", e => { e.preventDefault(); const q = $("#adQ").value.trim(); if (q) runAds(q); });
+
+/* Tooltip for ratio badges, positioned in the viewport so the grid never clips it */
+const tip = $("#tip");
+document.addEventListener("pointerover", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) return;
+  tip.textContent = el.dataset.tip;
+  const r = el.getBoundingClientRect();
+  tip.classList.add("on");
+  const w = tip.offsetWidth;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
+  tip.style.top = (r.bottom + 8) + "px";
+});
+document.addEventListener("pointerout", e => { if (e.target.closest("[data-tip]")) tip.classList.remove("on"); });
+
+window.addEventListener("hashchange", route);
+renderChrome();
+loadWatch();
+route();
 </script>
 </body>
 </html>

@@ -85,7 +85,7 @@ fn cli_tracks_and_estimates_from_fixtures() {
         r#"{
   "routes": [
     {"contains":"itunes.apple.com/lookup","status":200,"body":"{\"resultCount\":1,\"results\":[{\"trackId\":111,\"trackName\":\"Notes\",\"artistName\":\"Dev\",\"price\":0,\"currency\":\"USD\",\"userRatingCount\":20,\"averageUserRating\":4.2,\"version\":\"3\"}]}"},
-    {"contains":"rss.marketingtools.apple.com","status":200,"body":"{\"feed\":{\"results\":[{\"id\":\"111\",\"name\":\"Notes\",\"artistName\":\"Dev\"}]}}"}
+    {"contains":"itunes.apple.com/us/rss/top","status":200,"body":"{\"feed\":{\"entry\":[{\"im:name\":{\"label\":\"Notes\"},\"id\":{\"attributes\":{\"im:id\":\"111\"}}}]}}"}
   ]
 }"#,
     )
@@ -134,5 +134,56 @@ fn cli_tracks_and_estimates_from_fixtures() {
     assert!(est_out.contains("\"modeled\""));
     assert!(est_out.contains("\"confidence\""));
     assert!(est_out.contains("top-free"));
+    let _ = std::fs::remove_file(fixtures);
+}
+
+#[test]
+fn snapshot_exits_nonzero_when_a_chart_fails_but_keeps_what_fetched() {
+    let db = tmp_db();
+    let mut fixtures = std::env::temp_dir();
+    fixtures.push(format!("app-intel-fix-fail-{}.json", std::process::id()));
+    std::fs::write(
+        &fixtures,
+        r#"{
+  "routes": [
+    {"contains":"itunes.apple.com/lookup","status":200,"body":"{\"resultCount\":1,\"results\":[{\"trackId\":111,\"trackName\":\"Notes\",\"price\":0,\"userRatingCount\":20}]}"},
+    {"contains":"rss/topgrossingapplications","status":404,"body":"{\"status\":404}"},
+    {"contains":"itunes.apple.com/us/rss/top","status":200,"body":"{\"feed\":{\"entry\":[{\"im:name\":{\"label\":\"Notes\"},\"id\":{\"attributes\":{\"im:id\":\"111\"}}}]}}"}
+  ]
+}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(bin())
+            .arg("--db")
+            .arg(&db)
+            .arg("--json")
+            .args(args)
+            .env("APP_INTEL_HTTP_FIXTURES", &fixtures)
+            .output()
+            .unwrap()
+    };
+    let add = run(&["track", "add", "111", "--store", "ios", "--country", "us"]);
+    assert!(
+        add.status.success(),
+        "{}",
+        String::from_utf8_lossy(&add.stderr)
+    );
+    let snap = run(&["snapshot"]);
+    let out = String::from_utf8_lossy(&snap.stdout);
+    let err = String::from_utf8_lossy(&snap.stderr);
+    assert!(
+        !snap.status.success(),
+        "a failed chart must fail the command: {out}"
+    );
+    assert!(err.contains("1 errors"), "{err}");
+    assert!(
+        out.contains("topgrossing") || out.contains("top-grossing"),
+        "{out}"
+    );
+    assert!(
+        out.contains("\"charts_fetched\": 2") || out.contains("\"charts_fetched\":2"),
+        "the other two charts are still saved: {out}"
+    );
     let _ = std::fs::remove_file(fixtures);
 }
