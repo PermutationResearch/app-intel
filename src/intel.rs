@@ -18,12 +18,22 @@ use crate::types::{
     AppRecord, ChartEntry, ChartKind, Keyword, KeywordCheck, KeywordRank, RankedApp, RanksReport,
     ReviewPage, SnapshotReport, Store, WatchItem,
 };
-use crate::util::{days_between, now_rfc3339};
+use crate::util::{days_between, now_rfc3339, utc_day};
 use crate::whop::{self, TrendReport};
 
 /// How long a built chart index is reused before the charts are read again.
 const INDEX_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 const INDEX_DEPTH: u32 = 100;
+/// How far back a saved grossing rank still counts as "last seen".
+const SIGHTING_DAYS: i64 = 90;
+
+#[derive(Debug, Serialize)]
+pub struct ChartSnapshotReport {
+    pub day: String,
+    pub charts_saved: usize,
+    pub ranks_saved: usize,
+    pub errors: Vec<String>,
+}
 
 type IndexCache = Arc<Mutex<HashMap<(Store, String), (Instant, Arc<ChartIndex>)>>>;
 /// Whop recomputes the report about once a day; ten minutes keeps the page
@@ -114,6 +124,25 @@ impl Intel {
                 errors.join("; ")
             )));
         }
+        // Every read also saves the day's grossing ranks, so an app that later
+        // falls off a chart still shows where it last ranked.
+        let day = utc_day(0);
+        for report in overall.iter().chain(&genres) {
+            let rows: Vec<(u32, &str)> = report
+                .rows
+                .iter()
+                .filter_map(|r| r.grossing_rank.map(|k| (k, r.app.app_id.as_str())))
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            if let Err(err) = self
+                .db
+                .record_grossing(store, &country, &report.genre, &day, &rows)
+            {
+                errors.push(format!("saving the {} grossing chart: {err}", report.genre));
+            }
+        }
         let index = Arc::new(ChartIndex {
             store,
             country,
@@ -163,12 +192,97 @@ impl Intel {
             return Err(Error::Invalid("at most 10 terms per call".into()));
         }
         let index = self.chart_index(store, country).await?;
+        let (since, week) = (utc_day(SIGHTING_DAYS), utc_day(7));
         let mut out = Vec::new();
         for term in terms {
             let results = self.search(store, &index.country, term, 25).await?;
-            out.push(niche::match_term(&index, term, &results, limit));
+            let mut found = niche::match_term(&index, term, &results, limit);
+            let ids: Vec<&str> = found.apps.iter().map(|a| a.app_id.as_str()).collect();
+            let seen = self.db.grossing_sightings(store, &ids, &since)?;
+            niche::attach_sightings(&mut found.apps, &index.country, &seen, &week);
+            out.push(found);
         }
         Ok(out)
+    }
+
+    /// Save today's top grossing charts, overall and for every genre, for
+    /// each store and country. Meant to run once a day: an app that falls off
+    /// a chart then shows where it last ranked.
+    pub async fn chart_snapshot(
+        &self,
+        stores: &[Store],
+        countries: &[String],
+    ) -> Result<ChartSnapshotReport> {
+        let countries = countries
+            .iter()
+            .map(|c| country_code(c))
+            .collect::<Result<Vec<_>>>()?;
+        let day = utc_day(0);
+        let mut report = ChartSnapshotReport {
+            day: day.clone(),
+            charts_saved: 0,
+            ranks_saved: 0,
+            errors: Vec::new(),
+        };
+        for &store in stores {
+            for country in &countries {
+                let mut jobs = Vec::new();
+                for genre in std::iter::once("apps").chain(genre_keys()) {
+                    let intel = self.clone();
+                    let country = country.clone();
+                    jobs.push(tokio::spawn(async move {
+                        let rows = intel
+                            .charts(
+                                store,
+                                &country,
+                                ChartKind::TopGrossing,
+                                Some(genre),
+                                INDEX_DEPTH,
+                            )
+                            .await;
+                        (genre, rows)
+                    }));
+                }
+                for job in jobs {
+                    let (genre, rows) = match job.await {
+                        Ok(done) => done,
+                        Err(err) => {
+                            report.errors.push(format!("chart task: {err}"));
+                            continue;
+                        }
+                    };
+                    let rows = match rows {
+                        Ok(rows) if !rows.is_empty() => rows,
+                        Ok(_) => {
+                            report
+                                .errors
+                                .push(format!("{store} {country} {genre}: empty chart"));
+                            continue;
+                        }
+                        Err(err) => {
+                            report
+                                .errors
+                                .push(format!("{store} {country} {genre}: {err}"));
+                            continue;
+                        }
+                    };
+                    let pairs: Vec<(u32, &str)> = rows
+                        .iter()
+                        .map(|e| (e.rank, e.app.app_id.as_str()))
+                        .collect();
+                    match self.db.record_grossing(store, country, genre, &day, &pairs) {
+                        Ok(n) => {
+                            report.charts_saved += 1;
+                            report.ranks_saved += n;
+                        }
+                        Err(err) => report
+                            .errors
+                            .push(format!("{store} {country} {genre}: {err}")),
+                    }
+                }
+            }
+        }
+        Ok(report)
     }
 
     /// Whop's public platform trends, filtered and sorted. No API key is sent.

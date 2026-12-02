@@ -347,7 +347,9 @@
   .tw { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
   .up { color: var(--up); }
   .down { color: var(--down); }
-  .models { display: grid; grid-template-columns: repeat(8, minmax(128px, 1fr)); gap: 8px; margin-top: 26px; overflow-x: auto; scrollbar-width: none; }
+  .mhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 26px 0 0; font-size: 13px; color: var(--ink-3); }
+  .mhead b { font-weight: 600; color: var(--ink); }
+  .models { display: grid; grid-template-columns: repeat(8, minmax(128px, 1fr)); gap: 8px; margin-top: 10px; padding-bottom: 9px; overflow-x: auto; scrollbar-width: none; }
   .models::-webkit-scrollbar { display: none; }
   .model {
     display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px 14px;
@@ -358,7 +360,15 @@
   .model span { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
   .model b { font: 500 19px/1.2 var(--head); letter-spacing: -0.02em; }
   .model i { font-style: normal; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-  .model[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+  .model[aria-pressed="true"] { position: relative; background: var(--ink); color: #fff; box-shadow: none; }
+  .model[aria-pressed="true"]::after {
+    content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+    border: 8px solid transparent; border-bottom: 0; border-top-color: var(--ink);
+  }
+  .scope { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .scope:empty { display: none; }
+  #v-trends .tsec, #v-trends .tapps { transition: opacity .25s; }
+  #v-trends.busy .tsec, #v-trends.busy .tapps { opacity: .4; }
   .model[aria-pressed="true"] span { color: #c9c9c3; }
   .model[aria-pressed="true"] .up { color: #7ddca1; }
   .model[aria-pressed="true"] .down { color: #ff9a8f; }
@@ -412,6 +422,7 @@
   .tterm .field { flex: 1 1 260px; }
   .verdict { margin: 0 0 16px; font-size: 15px; color: var(--ink-2); max-width: 80ch; }
   .verdict b { color: var(--ink); }
+  .verdict .vnote { display: block; margin-top: 6px; font-size: 13.5px; color: var(--ink-3); }
   .agrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .acard { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 12px; background: var(--paper); text-decoration: none; transition: box-shadow .2s; }
   .acard:hover { box-shadow: inset 0 0 0 1px var(--edge); }
@@ -424,6 +435,8 @@
   .fact { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--paper-2); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fact.k { background: var(--ink); color: #fff; }
   .fact.a { background: var(--blue-soft); color: var(--blue); }
+  .fact.seen { background: var(--ink); color: #fff; }
+  .acard.off:has(.fact.seen) { opacity: .85; }
   .tload { padding: 22px 0; color: var(--ink-3); font-size: 14px; }
   .tload::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--blue); animation: pulse 1s ease-in-out infinite alternate; }
   @keyframes pulse { to { opacity: .25; } }
@@ -554,17 +567,18 @@
         </div>
         <span class="hnote" style="margin:0">Each window is compared with the one before it.</span>
       </div>
-      <div class="models" id="tModels" role="group" aria-label="Business model"></div>
+      <p class="mhead"><b>Filter by business model</b><span>The industries, map and table below show only the one you pick.</span></p>
+      <div class="models" id="tModels" role="group" aria-label="Filter by business model"></div>
     </div>
     <p class="warn" id="tWarn" hidden></p>
 
     <section class="tsec">
-      <header><h3>Trending industries</h3><span class="tnote" id="tChipNote"></span></header>
+      <header><h3>Trending industries</h3><span class="scope"></span><span class="tnote" id="tChipNote"></span></header>
       <div class="marquee" id="tChips"></div>
     </section>
 
     <section class="tsec">
-      <header><h3>Market map</h3><span class="tnote">Size is revenue, colour is growth. Pick an industry to see its apps.</span></header>
+      <header><h3>Market map</h3><span class="scope"></span><span class="tnote">Size is revenue, colour is growth. Pick an industry to see its apps.</span></header>
       <div class="tmap" id="tMap"></div>
       <div class="tlegend"><span style="--c:var(--up)">Growing</span><span style="--c:var(--paper-3)">No earlier figure</span><span style="--c:var(--down)">Shrinking</span></div>
     </section>
@@ -574,6 +588,7 @@
     <section class="tsec">
       <header>
         <h3>All industries</h3>
+        <span class="scope"></span>
         <span class="tnote" id="tCount"></span>
         <span class="sp"></span>
         <div class="seg" role="group" aria-label="Sort industries">
@@ -1498,7 +1513,9 @@ async function loadTrends() {
   const seq = ++T.seq;
   $("#tWarn").hidden = true;
   $$("[data-tw]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tw === T.window)));
-  $("#tChips").innerHTML = `<p class="tload">Reading Whop's trends…</p>`;
+  $$("[data-tm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tm === T.model)));
+  if (T.list) $("#v-trends").classList.add("busy");
+  else $("#tChips").innerHTML = `<p class="tload">Reading Whop's trends…</p>`;
   try {
     const [models, list] = await Promise.all([
       api(`/api/whop/trends?breakdown=business_type&window=${T.window}&sort=revenue&limit=20`),
@@ -1508,9 +1525,11 @@ async function loadTrends() {
     T.models = models.trends;
     T.list = list.trends;
     T.asOf = list.data_as_of;
+    $("#v-trends").classList.remove("busy");
     renderTrends();
   } catch (err) {
     if (seq !== T.seq) return;
+    $("#v-trends").classList.remove("busy");
     $("#tChips").innerHTML = "";
     $("#tWarn").textContent = "Whop trends did not load: " + err.message;
     $("#tWarn").hidden = false;
@@ -1528,6 +1547,7 @@ function renderTrends() {
   });
   $("#tModels").innerHTML = cards.join("");
   const label = MODELS.find(m => m[0] === T.model)[1];
+  $$("#v-trends .scope").forEach(el => { el.textContent = label; });
   const here = T.model ? T.models.find(m => m.id === T.model) : null;
   const g = here ? { now: here.revenue_usd, growth: here.growth_pct, sellers: here.businesses } : total;
   const dir = g.growth == null ? "" : g.growth >= 0 ? `is up ${Math.abs(g.growth).toFixed(1)}%` : `is down ${Math.abs(g.growth).toFixed(1)}%`;
@@ -1701,6 +1721,13 @@ function trendAppsHtml(m) {
   const verdict = m.earning
     ? `<b>${m.earning} of ${m.found}</b> apps found rank on a top grossing chart${m.on_overall_top_grossing ? `, and <b>${m.on_overall_top_grossing}</b> make the overall top 100, modeled at about <b>${money(m.modeled_revenue_usd_per_day)} a day</b> together` : `; none makes the overall top 100${under ? `, so each earns under ${money(under)} a day` : ""}`}. People already pay for apps here.`
     : `<b>None of ${m.found}</b> apps found ranks on a top grossing chart. Either no app earns here yet, or this demand is not shaped like an app.`;
+  const off = m.apps.filter(a => !a.genre_grossing_rank).length;
+  const offNote = off && under
+    ? ` <span class="vnote">The ${off} faded ${off === 1 ? "app takes" : "apps take"} under ${money(under)} a day through the store; money charged outside it, like broker fees or web subscriptions, never shows on these charts.</span>`
+    : "";
+  const gName = key => esc((GENRES.find(g => g[0] === key) || [0, key])[1]);
+  const day = d => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  const where = s => s.genre === "apps" ? "overall" : "in " + gName(s.genre);
   const card = a => {
     const href = a.store_url || storeUrl({ store: S.store, country: S.country, app_id: a.app_id });
     const facts = [];
@@ -1709,13 +1736,18 @@ function trendAppsHtml(m) {
     else if (a.genre_grossing_rank && a.revenue_under_usd_per_day) facts.push(`<span class="fact">&lt; ${money(a.revenue_under_usd_per_day)}/day</span>`);
     if (a.earn_ratio) facts.push(`<span class="fact a" data-tip="Download rank ÷ revenue rank inside its genre. Above 1× it earns more than its downloads suggest.">${a.earn_ratio_is_floor ? "≥" : ""}${a.earn_ratio >= 10 ? Math.round(a.earn_ratio) : a.earn_ratio}×</span>`);
     if (a.rating) facts.push(`<span class="fact">★ ${a.rating.toFixed(1)}${a.rating_count ? " · " + count(a.rating_count) : ""}</span>`);
-    if (!a.genre_grossing_rank) facts.push(`<span class="fact">Not on a grossing chart</span>`);
+    if (!a.genre_grossing_rank) {
+      facts.push(`<span class="fact">Off the ${a.genre ? gName(a.genre) + " " : "grossing "}top 100</span>`);
+      if (a.revenue_under_usd_per_day) facts.push(`<span class="fact" data-tip="Not on its category's top 100 grossing chart, so it takes less through the store than the app at #100 overall. Money charged outside the store never shows here.">&lt; ${money(a.revenue_under_usd_per_day)}/day in store</span>`);
+      if (a.last_seen) facts.push(`<span class="fact seen" data-tip="The latest saved day it was on a grossing chart in this country.">Last #${a.last_seen.rank} ${where(a.last_seen)} · ${day(a.last_seen.day)}</span>`);
+      if (a.seen_elsewhere) facts.push(`<span class="fact seen" data-tip="Its best grossing rank in another country over the last week of saved charts.">#${a.seen_elsewhere.rank} ${where(a.seen_elsewhere)} · ${esc(COUNTRIES.find(c => c[0] === a.seen_elsewhere.country)?.[1] || a.seen_elsewhere.country.toUpperCase())}</span>`);
+    }
     return `<a class="acard${a.genre_grossing_rank ? "" : " off"}" href="${esc(href)}" target="_blank" rel="noopener">
       ${a.icon_url ? `<img src="${esc(icon(a.icon_url, 128))}" alt="" loading="lazy">` : `<span class="noicon">${initials(a.name)}</span>`}
       <span class="nm"><b>${esc(a.name)}</b><small>${esc(a.developer || a.genre || "")}</small></span>
       <span class="facts">${facts.join("")}</span></a>`;
   };
-  return `<p class="verdict">${verdict}</p><div class="agrid">${m.apps.map(card).join("")}</div>
+  return `<p class="verdict">${verdict}${offNote}</p><div class="agrid">${m.apps.map(card).join("")}</div>
     <div class="acts" style="justify-content:flex-start;margin-top:16px"><a class="btn" href="https://slopacc.com" target="_blank" rel="noopener">Make my version</a></div>`;
 }
 

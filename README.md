@@ -56,6 +56,7 @@ app-intel keyword add "habit tracker" --store ios --country us --app 310633997
 app-intel keyword check
 app-intel keyword history --id 1
 app-intel snapshot
+app-intel chart-snapshot --stores ios,android --countries us,ca,gb,au
 
 app-intel ads "acme" --country us
 app-intel serve --bind 127.0.0.1:43210
@@ -68,6 +69,13 @@ iOS keyword rank is the **iTunes Search API position**, a public proxy, not a ra
 iOS charts come from the App Store RSS feed (`itunes.apple.com/{country}/rss/top{free,paid,grossing}applications`), which serves all three chart kinds and genre charts. The newer `rss.marketingtools.apple.com` v2 feed has no top-grossing or genre charts.
 
 `snapshot` saves whatever it fetched, prints each failed fetch, and exits 1 if anything failed, so a cron job or agent can tell a partial run from a clean one.
+
+`chart-snapshot` saves the day's top grossing chart, overall and for every genre, per store and country (the defaults above: 176 charts, about 14,000 ranks, in under half a minute). The stores publish only the top 100, so an app below it has no rank and no modeled revenue; the saved days let the Trends page show where such an app last ranked here and its best rank abroad over the last week. Reading the charts through the page or the MCP saves them too. To run it daily at 09:30 through a LaunchAgent (a sleeping Mac runs it on wake):
+
+```sh
+sh scripts/install-chart-snapshot.sh            # install or refresh
+sh scripts/install-chart-snapshot.sh --remove   # uninstall
+```
 
 ### What the estimate is
 

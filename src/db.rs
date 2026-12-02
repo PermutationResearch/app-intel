@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::error::Result;
-use crate::types::{ChartKind, Keyword, KeywordRank, RankedApp, Store, WatchItem};
+use crate::types::{ChartKind, Keyword, KeywordRank, RankedApp, Sighting, Store, WatchItem};
 use crate::util::{days_between, now_rfc3339, round3};
 use crate::AppRecord;
 
@@ -497,6 +497,76 @@ impl Db {
         Ok(())
     }
 
+    /// Save one day's top grossing chart as (rank, app id) pairs. Reading the
+    /// same chart again on the same day replaces that day's rows.
+    pub fn record_grossing(
+        &self,
+        store: Store,
+        country: &str,
+        genre: &str,
+        day: &str,
+        rows: &[(u32, &str)],
+    ) -> Result<usize> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM chart_ranks WHERE store=?1 AND country=?2 AND genre=?3 AND day=?4",
+            params![store.as_str(), country, genre, day],
+        )?;
+        {
+            let mut insert = tx.prepare(
+                "INSERT OR IGNORE INTO chart_ranks(store, country, genre, day, rank, app_id)
+                 VALUES (?1,?2,?3,?4,?5,?6)",
+            )?;
+            for (rank, app_id) in rows {
+                insert.execute(params![store.as_str(), country, genre, day, rank, app_id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(rows.len())
+    }
+
+    /// Every saved grossing-chart day since `since` (YYYY-MM-DD) for these
+    /// apps, in any country, newest first.
+    pub fn grossing_sightings(
+        &self,
+        store: Store,
+        app_ids: &[&str],
+        since: &str,
+    ) -> Result<Vec<(String, Sighting)>> {
+        if app_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn()?;
+        let marks = (0..app_ids.len())
+            .map(|i| format!("?{}", i + 3))
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT app_id, country, genre, rank, day FROM chart_ranks
+             WHERE store=?1 AND day>=?2 AND app_id IN ({marks})
+             ORDER BY day DESC, rank ASC"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let store_name = store.as_str();
+        let mut values: Vec<&dyn rusqlite::ToSql> = vec![&store_name, &since];
+        values.extend(app_ids.iter().map(|id| id as &dyn rusqlite::ToSql));
+        let rows = stmt
+            .query_map(values.as_slice(), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    Sighting {
+                        country: row.get(1)?,
+                        genre: row.get(2)?,
+                        rank: row.get(3)?,
+                        day: row.get(4)?,
+                    },
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
     pub fn latest_ad_detail(&self, query: &str) -> Result<Option<String>> {
         let conn = self.conn()?;
         let detail = conn
@@ -690,6 +760,17 @@ CREATE TABLE IF NOT EXISTS keyword_ranks (
 );
 CREATE INDEX IF NOT EXISTS idx_kw_ranks
     ON keyword_ranks(keyword_id, captured_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS chart_ranks (
+    store TEXT NOT NULL,
+    country TEXT NOT NULL,
+    genre TEXT NOT NULL,
+    day TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    app_id TEXT NOT NULL,
+    PRIMARY KEY (store, country, genre, day, app_id)
+);
+CREATE INDEX IF NOT EXISTS idx_chart_ranks_app
+    ON chart_ranks(store, app_id, day DESC);
 CREATE TABLE IF NOT EXISTS ad_snapshots (
     id INTEGER PRIMARY KEY,
     query TEXT NOT NULL,
@@ -745,6 +826,45 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         Db::open(&path).unwrap()
+    }
+
+    #[test]
+    fn a_second_read_of_a_chart_on_the_same_day_replaces_the_first() {
+        let db = tmp_db();
+        db.record_grossing(
+            Store::Ios,
+            "us",
+            "finance",
+            "2026-12-01",
+            &[(1, "a"), (2, "b")],
+        )
+        .unwrap();
+        db.record_grossing(Store::Ios, "us", "finance", "2026-12-02", &[(7, "a")])
+            .unwrap();
+        db.record_grossing(Store::Ios, "us", "finance", "2026-12-02", &[(9, "a")])
+            .unwrap();
+        db.record_grossing(Store::Android, "us", "finance", "2026-12-02", &[(1, "a")])
+            .unwrap();
+        let seen = db
+            .grossing_sightings(Store::Ios, &["a", "b"], "2026-12-01")
+            .unwrap();
+        let got: Vec<(&str, u32, &str)> = seen
+            .iter()
+            .map(|(id, s)| (id.as_str(), s.rank, s.day.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("a", 9, "2026-12-02"),
+                ("a", 1, "2026-12-01"),
+                ("b", 2, "2026-12-01")
+            ],
+            "newest day first, the later read of a day kept, the other store left out"
+        );
+        assert!(db
+            .grossing_sightings(Store::Ios, &["a"], "2026-12-03")
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

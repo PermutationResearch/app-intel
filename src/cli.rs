@@ -99,6 +99,16 @@ pub enum Command {
     },
     /// Refresh every tracked app and keyword.
     Snapshot,
+    /// Save today's top grossing charts, overall and every genre, so an app
+    /// that falls off a chart still shows where it last ranked. Run daily.
+    ChartSnapshot {
+        /// Comma-separated stores.
+        #[arg(long, default_value = "ios,android")]
+        stores: String,
+        /// Comma-separated two-letter countries.
+        #[arg(long, default_value = "us,ca,gb,au")]
+        countries: String,
+    },
     /// Ad-library counts and public lookup URLs. Never estimates spend.
     Ads {
         query: String,
@@ -328,6 +338,31 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 )))
             }
         }
+        Command::ChartSnapshot { stores, countries } => {
+            let stores = split_list(&stores)
+                .iter()
+                .map(|s| Store::parse(s))
+                .collect::<Result<Vec<_>>>()?;
+            let countries = split_list(&countries);
+            let report = intel.chart_snapshot(&stores, &countries).await?;
+            let mut human = format!(
+                "{}: saved {} grossing charts ({} ranks)",
+                report.day, report.charts_saved, report.ranks_saved
+            );
+            for err in &report.errors {
+                human.push_str("\nfailed: ");
+                human.push_str(err);
+            }
+            emit(json, &report, &human)?;
+            if report.errors.is_empty() {
+                Ok(())
+            } else {
+                Err(Error::Invalid(format!(
+                    "chart snapshot finished with {} errors; whatever fetched was saved",
+                    report.errors.len()
+                )))
+            }
+        }
         Command::Ads { query, country } => {
             let report = intel.ads(&query, &country).await?;
             emit(json, &report, &present::ads(&report))
@@ -348,6 +383,14 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         }
         Command::Mcp => Err(Error::Invalid("mcp is started separately".into())),
     }
+}
+
+fn split_list(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn open(cli: &Cli) -> Result<Intel> {

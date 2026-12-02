@@ -411,6 +411,17 @@ pub struct ChartEntry {
     pub app: AppRecord,
 }
 
+/// One saved day of a top grossing chart that carried an app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sighting {
+    pub country: String,
+    /// Genre key, or "apps" for the overall chart.
+    pub genre: String,
+    pub rank: u32,
+    /// UTC day, YYYY-MM-DD.
+    pub day: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Review {
     pub author: String,

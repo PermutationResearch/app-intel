@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::intel::{ExploreReport, ExploreRow};
-use crate::types::{AppRecord, Store};
+use crate::types::{AppRecord, Sighting, Store};
 
 /// An app whose genre download rank is at least this many times its genre
 /// grossing rank earns far more than its audience size suggests.
@@ -26,7 +26,10 @@ pub const METHOD: &str = "Ranks come from the store's public top grossing, free 
 earn_ratio = genre download rank / genre grossing rank; 3 or more means the app earns far above its audience size \
 (is_floor: it is not on the download chart, so the ratio is at least that). revenue_usd_per_day is the modeled mid \
 for the app's overall grossing rank (1.5M * rank^-0.95 * country factor), an order-of-magnitude band, not a measurement. \
-Apps below the overall top 100 carry revenue_under_usd_per_day instead: the modeled figure for overall rank 100. \
+Apps below the overall top 100 carry revenue_under_usd_per_day instead: the modeled figure for overall rank 100, \
+a ceiling on what they take through the store (money charged outside the store, such as broker fees, never shows). \
+Apps off every grossing chart today can carry last_seen (the latest saved day they ranked in this country, within 90 days) \
+and seen_elsewhere (their best rank in another country over the last 7 saved days), from daily chart snapshots. \
 On Google Play the games chart is top-level, because Play's all-apps chart leaves games out. \
 A missing field means the app is not on that chart or the store did not publish the value.";
 
@@ -63,6 +66,14 @@ pub struct NicheApp {
     pub revenue_usd_per_day: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revenue_under_usd_per_day: Option<f64>,
+    /// Off today's grossing charts: the latest saved day this app was on one
+    /// in this country.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<Sighting>,
+    /// Off today's grossing charts: its best rank in another country over
+    /// the last week of saved charts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seen_elsewhere: Option<Sighting>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price_cents: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -190,6 +201,8 @@ impl<'a> Lookup<'a> {
             } else {
                 None
             },
+            last_seen: None,
+            seen_elsewhere: None,
             price_cents: base.price_cents.filter(|p| *p > 0),
             rating: base.rating.or(app.rating),
             rating_count: base.rating_count.or(app.rating_count),
@@ -350,6 +363,35 @@ pub fn match_term(
         on_overall_top_grossing: on_overall,
         modeled_revenue_usd_per_day: round2(revenue),
         apps,
+    }
+}
+
+/// Give each app that is off today's grossing charts its saved sightings:
+/// the latest day it was on one in `country`, and its best rank in another
+/// country on or after `elsewhere_since`. `seen` is (app id, sighting).
+pub fn attach_sightings(
+    apps: &mut [NicheApp],
+    country: &str,
+    seen: &[(String, Sighting)],
+    elsewhere_since: &str,
+) {
+    for app in apps
+        .iter_mut()
+        .filter(|a| a.genre_grossing_rank.is_none() && a.overall_grossing_rank.is_none())
+    {
+        let mine = seen
+            .iter()
+            .filter(|(id, _)| *id == app.app_id)
+            .map(|(_, s)| s);
+        app.last_seen = mine
+            .clone()
+            .filter(|s| s.country == country)
+            .min_by(|a, b| b.day.cmp(&a.day).then(a.rank.cmp(&b.rank)))
+            .cloned();
+        app.seen_elsewhere = mine
+            .filter(|s| s.country != country && s.day.as_str() >= elsewhere_since)
+            .min_by(|a, b| a.rank.cmp(&b.rank).then(b.day.cmp(&a.day)))
+            .cloned();
     }
 }
 
@@ -532,5 +574,52 @@ mod tests {
         let order: Vec<&str> = got.apps.iter().map(|a| a.app_id.as_str()).collect();
         assert_eq!(order, ["w1", "w3", "nobody"]);
         assert_eq!(got.apps[2].revenue_under_usd_per_day, Some(18_500.0));
+    }
+
+    #[test]
+    fn off_chart_apps_get_their_latest_home_day_and_best_week_abroad() {
+        let results = vec![
+            AppRecord::new(Store::Ios, "us", "w1", "App w1".to_string()),
+            AppRecord::new(Store::Ios, "us", "gone", "Gone".to_string()),
+        ];
+        let mut got = match_term(&index(), "weather", &results, 10);
+        let seen = |id: &str, country: &str, rank: u32, day: &str| {
+            (
+                id.to_string(),
+                Sighting {
+                    country: country.into(),
+                    genre: "weather".into(),
+                    rank,
+                    day: day.into(),
+                },
+            )
+        };
+        let saved = vec![
+            seen("w1", "us", 3, "2026-12-01"),
+            seen("gone", "us", 60, "2026-11-20"),
+            seen("gone", "us", 95, "2026-11-28"),
+            seen("gone", "ca", 12, "2026-11-20"),
+            seen("gone", "ca", 30, "2026-11-30"),
+            seen("gone", "gb", 41, "2026-12-01"),
+        ];
+        attach_sightings(&mut got.apps, "us", &saved, "2026-11-25");
+        let w1 = got.apps.iter().find(|a| a.app_id == "w1").unwrap();
+        assert_eq!(
+            w1.last_seen, None,
+            "an app on today's chart needs no sighting"
+        );
+        let gone = got.apps.iter().find(|a| a.app_id == "gone").unwrap();
+        let last = gone.last_seen.as_ref().unwrap();
+        assert_eq!(
+            (last.rank, last.day.as_str()),
+            (95, "2026-11-28"),
+            "the latest home day wins over a better older rank"
+        );
+        let abroad = gone.seen_elsewhere.as_ref().unwrap();
+        assert_eq!(
+            (abroad.country.as_str(), abroad.rank),
+            ("ca", 30),
+            "the best rank inside the week; the older #12 is out of range"
+        );
     }
 }

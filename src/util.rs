@@ -31,6 +31,13 @@ pub fn now_rfc3339() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// The UTC day `days_ago` days back, as YYYY-MM-DD.
+pub fn utc_day(days_ago: i64) -> String {
+    (Utc::now() - chrono::TimeDelta::days(days_ago))
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
 pub fn parse_time(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s)
         .ok()
