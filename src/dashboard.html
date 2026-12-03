@@ -1162,8 +1162,8 @@ async function renderTracked() {
   if (!S.watch.length) {
     chips.innerHTML = "";
     body.innerHTML = `<div class="empty"><h3>Nothing tracked yet</h3>
-      <p>Open Explore, hover an app and press Track, or search for one by name. Tracked apps get a snapshot of rank, ratings and version each time you refresh, so this page can show what moved.</p>
-      <a class="btn" href="#explore" style="text-decoration:none;display:inline-block">Find apps to track</a></div>`;
+      <p>Open Explore, hover an app and press the bookmark, or search for one by name. Tracked apps get a snapshot of rank, ratings and version each time you refresh, so this page can show what moved.</p>
+      <a class="btn" href="#explore">Find apps to track</a></div>`;
     return;
   }
   const genreOf = w => w.genre || "Uncategorized";
